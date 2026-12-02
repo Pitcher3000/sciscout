@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SciScout — AI-Curated Job Radar</title>
+  <style>
+    :root {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --accent: #0f766e;
+      --accent-hover: #115e59;
+      --accent-soft: #ccfbf1;
+      --accent-text: #134e4a;
+      --emerald: #059669;
+      --emerald-soft: #d1fae5;
+      --amber: #d97706;
+      --amber-soft: #fef3c7;
+      --rose: #e11d48;
+      --rose-soft: #ffe4e6;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.03);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #115e59 100%);
+      color: #fff;
+      padding: 28px 24px 24px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    .container { max-width: 1140px; margin: 0 auto; }
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: #5eead4;
+      margin-bottom: 6px;
+    }
+    h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+    .subtitle { margin: 6px 0 0; color: #cbd5e1; font-size: 14.5px; max-width: 680px; }
+    .hero-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 15px;
+      border-radius: 9px;
+      font-size: 13.5px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.15s ease;
+    }
+    .btn-scan { background: #14b8a6; color: #042f2e; }
+    .btn-scan:hover { background: #2dd4bf; }
+    .btn-scan:disabled { opacity: 0.6; cursor: wait; }
+    .btn-ghost-light {
+      background: rgba(255,255,255,0.1);
+      color: #e2e8f0;
+      border-color: rgba(255,255,255,0.18);
+    }
+    .btn-ghost-light:hover { background: rgba(255,255,255,0.18); }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin-top: 20px;
+    }
+    .stat-card {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 11px;
+      padding: 12px 15px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .stat-card:hover { background: rgba(255,255,255,0.13); }
+    .stat-val { font-size: 22px; font-weight: 700; color: #ffffff; }
+    .stat-lbl { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
+
+    .main { padding: 22px 24px 60px; }
+
+    .taste-panel {
+      background: #ffffff;
+      border: 1px solid #99f6e4;
+      border-radius: var(--radius);
+      padding: 15px 18px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+      display: none;
+    }
+    .taste-panel.open { display: block; }
+
+    .filters-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 18px;
+    }
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .filter-row:last-child { margin-bottom: 0; }
+    .filter-label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--subtle);
+      min-width: 68px;
+    }
+    .pill-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill {
+      background: var(--surface-alt);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .pill:hover { border-color: #94a3b8; color: var(--text); }
+    .pill.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+    .pill-count { font-size: 11px; opacity: 0.85; margin-left: 3px; }
+
+    .search-bar {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      width: 100%;
+      padding-top: 8px;
+      border-top: 1px solid var(--surface-alt);
+    }
+    .search-input {
+      flex: 1;
+      min-width: 210px;
+      padding: 9px 13px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 14px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(15,118,110,0.12); }
+
+    .sort-select {
+      padding: 8.5px 12px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface);
+      cursor: pointer;
+      outline: none;
+    }
+
+    .slider-wrap { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); font-weight: 500; }
+    input[type="range"] { accent-color: var(--accent); cursor: pointer; }
+    .toggle-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; user-select: none; font-weight: 500; }
+    .toggle-check input { accent-color: var(--accent); width: 15px; height: 15px; }
+
+    .results-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 13.5px; color: var(--subtle); flex-wrap: wrap; gap: 8px; }
+    .job-list { display: flex; flex-direction: column; gap: 14px; }
+
+    .job-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow);
+      transition: border-color 0.15s ease;
+    }
+    .job-card:hover { border-color: #cbd5e1; }
+    .job-card.is-fav { border-left: 4px solid #f59e0b; background: linear-gradient(90deg, rgba(254, 243, 199, 0.22) 0%, #ffffff 14%); }
+    .job-card.is-urgent:not(.is-applied) { border-left: 4px solid var(--rose); }
+    .job-card.is-applied { border-left: 4px solid var(--emerald); opacity: 0.93; }
+
+    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+    .score-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 72px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      font-weight: 800;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .score-high { background: var(--emerald-soft); color: #065f46; }
+    .score-mid { background: var(--accent-soft); color: var(--accent-text); }
+    .score-low { background: var(--amber-soft); color: #92400e; }
+    .score-num { font-size: 21px; line-height: 1.1; }
+    .score-lbl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; opacity: 0.85; }
+
+    .card-title-area { flex: 1; min-width: 0; }
+    .badges-top { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 7px; align-items: center; }
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2.5px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+    .badge-track { background: #eff6ff; color: #1d4ed8; }
+    .badge-lang-ok { background: #ecfdf5; color: #047857; }
+    .badge-lang-mid { background: #fefce8; color: #a16207; }
+    .badge-lang-strict { background: var(--rose-soft); color: #be123c; }
+    .badge-mode { background: var(--surface-alt); color: var(--muted); }
+    .badge-source { background: #f8fafc; color: var(--subtle); border: 1px solid var(--border); }
+    .badge-pref-pos { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .badge-pref-neg { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
+
+    .dl-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .dl-urgent { background: #ffe4e6; color: #be123c; border: 1px solid #fecdd3; animation: pulse-soft 2.2s infinite; }
+    @keyframes pulse-soft {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.25); }
+      50% { box-shadow: 0 0 0 4px rgba(225, 29, 72, 0); }
+    }
+    .dl-soon { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .dl-open-dated { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .dl-rolling { background: #f1f5f9; color: #475569; border: 1px solid var(--border); font-weight: 500; }
+    .dl-expired { background: #f1f5f9; color: #94a3b8; border: 1px solid var(--border); text-decoration: line-through; }
+
+    .fav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.14s ease;
+    }
+    .fav-btn:hover { border-color: #f59e0b; color: #b45309; background: #fffbeb; }
+    .fav-btn.active { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+    .fav-star { font-size: 15px; line-height: 1; }
+
+    .job-title { margin: 0 0 4px; font-size: 18.5px; font-weight: 700; color: var(--text); }
+    .institution-line { font-size: 14.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .institution-name { font-weight: 700; color: #1e293b; }
+    .summary-text { margin: 12px 0 10px; font-size: 14.5px; color: #334155; }
+    .highlights-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .fit-chip { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; font-size: 12px; padding: 3px 9px; border-radius: 7px; font-weight: 500; }
+    .caveat-box { font-size: 12.5px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; padding: 6px 11px; border-radius: 8px; margin-bottom: 12px; display: inline-block; }
+    .breakdown-line { font-size: 12px; color: var(--subtle); margin-bottom: 12px; }
+    .desc-drawer { display: none; margin: 12px 0; padding: 14px 16px; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; font-size: 13.5px; color: #334155; white-space: pre-wrap; max-height: 360px; overflow-y: auto; }
+    .desc-drawer.open { display: block; }
+
+    .card-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding-top: 12px; border-top: 1px solid var(--surface-alt); }
+    .cta-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .btn-apply { background: var(--accent); color: #ffffff; padding: 9px 16px; font-size: 13.5px; font-weight: 700; border-radius: 9px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-apply:hover { background: var(--accent-hover); }
+    .btn-secondary { background: var(--surface-alt); color: var(--text); border: 1px solid var(--border); padding: 7px 12px; font-size: 12.5px; font-weight: 600; border-radius: 8px; cursor: pointer; text-decoration: none; }
+    .btn-secondary:hover { background: #e2e8f0; }
+    .direct-type-tag { font-size: 11.5px; color: var(--accent); font-weight: 600; background: #f0fdfa; border: 1px solid #99f6e4; padding: 3px 8px; border-radius: 6px; }
+
+    .status-actions { display: flex; gap: 6px; align-items: center; }
+    .icon-btn { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 6px 11px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .icon-btn:hover { background: var(--surface-alt); color: var(--text); }
+    .icon-btn.applied-on { background: var(--emerald-soft); border-color: var(--emerald); color: #065f46; }
+    .source-tiny { font-size: 11.5px; color: #94a3b8; text-decoration: none; margin-left: 4px; }
+
+    /* Candidate Profile Settings Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 200;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: #fff;
+      border-radius: 16px;
+      max-width: 720px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }
+    .form-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+    .form-field label { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+    .form-field input, .form-field textarea {
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font: inherit;
+      font-size: 13.5px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0f172a;
+      color: #fff;
+      padding: 13px 18px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+      display: none;
+      z-index: 300;
+      max-width: 520px;
+    }
+    .toast-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .toast-chip { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.22); color: #f8fafc; font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; cursor: pointer; }
+    .toast-chip:hover { background: rgba(255,255,255,0.26); }
+
+    .empty-state { text-align: center; padding: 56px 20px; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="container">
+      <div class="hero-top">
+        <div>
+          <div class="eyebrow">🎯 Self-Hosted AI Job Radar · Direct Employer Links</div>
+          <h1 id="boardTitle">SciScout</h1>
+          <p class="subtitle" id="boardSubtitle">AI-curated weekly roles with direct employer links, deadline tracking &amp; adaptive preference learning.</p>
+        </div>
+        <div class="hero-actions">
+          <button id="scanBtn" class="btn btn-scan" onclick="triggerScan()">↻ Scan Fresh Jobs</button>
+          <button class="btn btn-ghost-light" onclick="openProfileModal()">⚙️ Profile &amp; Search Config</button>
+          <button id="tasteBtn" class="btn btn-ghost-light" onclick="document.getElementById('tastePanel').classList.toggle('open')">🧠 Taste Model: 0 ★ · 0 ✕</button>
+          <a href="/api/weekly-digest?preview=true" target="_blank" class="btn btn-ghost-light">✉ Email Digest Preview</a>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-card" onclick="selectView('active')">
+          <div class="stat-val" id="statTotal">—</div>
+          <div class="stat-lbl">Active Curated Roles</div>
+        </div>
+        <div class="stat-card" onclick="selectView('top')">
+          <div class="stat-val" id="statHigh">—</div>
+          <div class="stat-lbl">Strong Matches (≥75%)</div>
+        </div>
+        <div class="stat-card" onclick="selectView('closing')">
+          <div class="stat-val" id="statClosing">—</div>
+          <div class="stat-lbl">Closing Soon (≤21d)</div>
+        </div>
+        <div class="stat-card" onclick="selectView('shortlist')">
+          <div class="stat-val" id="statShortlist">—</div>
+          <div class="stat-lbl">Shortlisted ★ / Applied ✓</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="main container">
+    <section id="tastePanel" class="taste-panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
+        <strong style="font-size:14.5px;color:#0f766e;">🧠 Adaptive Preference Learning (Active Training Data)</strong>
+        <span style="font-size:12.5px;color:var(--subtle);">Shortlisting ★ boosts similar roles; Removing ✕ trains both live re-ranking and weekly AI scans.</span>
+      </div>
+      <div id="tasteDetails" style="font-size:13px;color:var(--muted);">Click ★ Shortlist on favorites or ✕ Remove on unwanted jobs to train instant re-ranking and weekly AI scoring.</div>
+    </section>
+
+    <section class="filters-panel">
+      <div class="filter-row">
+        <span class="filter-label">View</span>
+        <div class="pill-group" id="viewPills">
+          <button class="pill active" data-val="active">All Curated</button>
+          <button class="pill" data-val="shortlist">★ Shortlist <span class="pill-count" id="pillShortlistCnt"></span></button>
+          <button class="pill" data-val="closing">⏳ Closing Soon <span class="pill-count" id="pillClosingCnt"></span></button>
+          <button class="pill" data-val="top">Top Matches (≥75%)</button>
+          <button class="pill" data-val="applied">Applied ✅</button>
+          <button class="pill" data-val="hidden">Removed ✕ <span class="pill-count" id="pillRemovedCnt"></span></button>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <span class="filter-label">Track</span>
+        <div class="pill-group" id="trackPills">
+          <button class="pill active" data-val="all">All Tracks</button>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <span class="filter-label">Mode</span>
+        <div class="pill-group" id="regionPills">
+          <button class="pill active" data-val="all">All Locations</button>
+          <button class="pill" data-val="onsite">🏢 On-site / Hybrid</button>
+          <button class="pill" data-val="remote">🏠 Remote</button>
+        </div>
+
+        <span class="filter-label" style="margin-left:12px;">Source</span>
+        <div class="pill-group" id="sourcePills">
+          <button class="pill active" data-val="all">All Free APIs</button>
+          <button class="pill" data-val="Arbeitsagentur">Arbeitsagentur</button>
+          <button class="pill" data-val="Arbeitnow">Arbeitnow</button>
+          <button class="pill" data-val="Jobicy">Jobicy</button>
+          <button class="pill" data-val="Himalayas">Himalayas</button>
+          <button class="pill" data-val="AI Dev Jobs">AI Dev Jobs</button>
+        </div>
+      </div>
+
+      <div class="search-bar">
+        <input type="text" id="searchInput" class="search-input" placeholder="Search keyword, company, city, skills..." oninput="renderJobs()" />
+
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);font-weight:600;">
+          Sort:
+          <select id="sortSelect" class="sort-select" onchange="renderJobs()">
+            <option value="score">Match Score (High → Low)</option>
+            <option value="deadline">Application Deadline (Soonest First)</option>
+            <option value="shortlist_score">Shortlisted ★ First (by Score)</option>
+            <option value="shortlist_deadline">Shortlisted ★ First (by Deadline)</option>
+            <option value="newest">Newest Posted First</option>
+          </select>
+        </label>
+
+        <div class="slider-wrap">
+          <span>Min: <strong id="minScoreVal">50%</strong></span>
+          <input type="range" id="minScoreRange" min="0" max="90" step="5" value="50" oninput="document.getElementById('minScoreVal').textContent=this.value+'%'; renderJobs();" />
+        </div>
+
+        <label class="toggle-check">
+          <input type="checkbox" id="hideExpiredDeadlines" checked onchange="renderJobs()" />
+          Hide passed deadlines
+        </label>
+        <label class="toggle-check">
+          <input type="checkbox" id="hideStrictGerman" checked onchange="renderJobs()" />
+          Hide strict C1 German
+        </label>
+        <label class="toggle-check">
+          <input type="checkbox" id="englishOnly" onchange="renderJobs()" />
+          English-first only
+        </label>
+      </div>
+    </section>
+
+    <div class="results-meta">
+      <div id="resultsCount">Loading curated roles...</div>
+      <div id="lastScanInfo"></div>
+    </div>
+
+    <div id="jobList" class="job-list"></div>
+  </main>
+
+  <!-- Candidate Profile & Search Settings Modal -->
+  <div id="profileModal" class="modal-backdrop" onclick="if(event.target===this) closeProfileModal()">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h2 style="margin:0;font-size:20px;">⚙️ Candidate Profile &amp; Search Configuration</h2>
+        <button class="icon-btn" onclick="closeProfileModal()">✕ Close</button>
+      </div>
+      <p style="margin:0 0 16px;font-size:13.5px;color:var(--muted);">
+        Your n8n workflow reads these settings dynamically before every scan — paste your CV summary, target domains, search terms, and digest email here without editing workflow code.
+      </p>
+      <form onsubmit="saveProfileForm(event)">
+        <div class="form-grid">
+          <div class="form-field">
+            <label>Board Title</label>
+            <input type="text" id="pfTitle" required />
+          </div>
+          <div class="form-field">
+            <label>Weekly Digest Recipient Email</label>
+            <input type="email" id="pfEmail" required />
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-field">
+            <label>Candidate Name</label>
+            <input type="text" id="pfName" />
+          </div>
+          <div class="form-field">
+            <label>OpenRouter Model ID</label>
+            <input type="text" id="pfModel" placeholder="google/gemini-3.8-flash" required />
+          </div>
+        </div>
+        <div class="form-field">
+          <label>CV &amp; Qualifications Summary (used by AI to score 0–100%)</label>
+          <textarea id="pfCv" rows="4" required></textarea>
+        </div>
+        <div class="form-grid">
+          <div class="form-field">
+            <label>Language Proficiency</label>
+            <input type="text" id="pfLang" placeholder="English (C1), German (A2)" />
+          </div>
+          <div class="form-field">
+            <label>Target Industries / Domains</label>
+            <input type="text" id="pfDomains" />
+          </div>
+        </div>
+        <div class="form-field">
+          <label>Target Role Titles</label>
+          <input type="text" id="pfRoles" />
+        </div>
+        <div class="form-field">
+          <label>Jobsuche Search Queries (comma-separated)</label>
+          <input type="text" id="pfQueries" required />
+        </div>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;margin:10px 0 18px;">
+          <label class="toggle-check"><input type="checkbox" id="pfStrictDe" /> Strictly Germany-based roles only</label>
+          <label class="toggle-check"><input type="checkbox" id="pfRelocOk" /> Willing to relocate nationwide (no city penalty)</label>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;">
+          <button type="button" class="btn-secondary" onclick="closeProfileModal()">Cancel</button>
+          <button type="submit" class="btn btn-scan">Save Configuration</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let allJobs = [];
+    let currentProfile = {};
+    let state = { view: 'active', track: 'all', region: 'all', source: 'all' };
+
+    function bindPills(groupId, key) {
+      const container = document.getElementById(groupId);
+      container.querySelectorAll('.pill').forEach(btn => {
+        btn.onclick = () => {
+          container.querySelectorAll('.pill').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state[key] = btn.dataset.val;
+          if (key === 'view' && state.view === 'closing') {
+            document.getElementById('sortSelect').value = 'deadline';
+          }
+          renderJobs();
+        };
+      });
+    }
+    bindPills('viewPills', 'view');
+    bindPills('regionPills', 'region');
+    bindPills('sourcePills', 'source');
+
+    function selectView(viewVal) {
+      const target = document.getElementById('viewPills').querySelector(`[data-val="${viewVal}"]`);
+      if (target) target.click();
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { t.style.display = 'none'; }, 3500);
+    }
+
+    function esc(s) {
+      const d = document.createElement('div');
+      d.textContent = s || '';
+      return d.innerHTML;
+    }
+
+    function isStrictGerman(req) {
+      const r = (req || '').toLowerCase();
+      return r.includes('c1') || r.includes('fluent german') || r.includes('native german');
+    }
+
+    function isEnglishFriendly(req) {
+      const r = (req || '').toLowerCase();
+      return r.includes('english') || r.includes('none') || r.includes('a1') || r.includes('a2');
+    }
+
+    function isFav(j) {
+      return Boolean(j.is_favorite) || j.status === 'saved';
+    }
+
+    function getDeadlineInfo(j) {
+      const raw = (j.application_deadline || '').trim();
+      if (!raw) return { kind: 'none', daysLeft: null, label: '📅 Open (no cutoff stated)', cls: 'dl-rolling', sortKey: 99999 };
+      if (raw.toLowerCase() === 'rolling') return { kind: 'rolling', daysLeft: null, label: '♾️ Open until filled', cls: 'dl-rolling', sortKey: 88888 };
+      const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return { kind: 'none', daysLeft: null, label: '📅 Open', cls: 'dl-rolling', sortKey: 99999 };
+      const now = new Date();
+      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const dlDay = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      const daysLeft = Math.round((dlDay - todayStart) / 86400000);
+      const fmt = dlDay.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+
+      if (daysLeft < 0) return { kind: 'expired', daysLeft, label: `⛔ Closed ${fmt}`, cls: 'dl-expired', sortKey: 999999 + Math.abs(daysLeft) };
+      if (daysLeft === 0) return { kind: 'urgent', daysLeft: 0, label: `⏰ Closes TODAY (${fmt})`, cls: 'dl-urgent', sortKey: 0 };
+      if (daysLeft <= 5) return { kind: 'urgent', daysLeft, label: `⏰ Urgent · ${daysLeft}d left (${fmt})`, cls: 'dl-urgent', sortKey: daysLeft };
+      if (daysLeft <= 14) return { kind: 'soon', daysLeft, label: `⏳ ${daysLeft}d left · Due ${fmt}`, cls: 'dl-soon', sortKey: daysLeft };
+      return { kind: 'dated', daysLeft, label: `📅 Apply by ${fmt} (${daysLeft}d)`, cls: 'dl-open-dated', sortKey: daysLeft };
+    }
+
+    function renderTrackPills(tracks) {
+      const wrap = document.getElementById('trackPills');
+      const items = ['all', ...(tracks || [])];
+      wrap.innerHTML = items.map(t =>
+        `<button class="pill ${state.track === t ? 'active' : ''}" data-val="${esc(t)}">${t === 'all' ? 'All Tracks' : esc(t)}</button>`
+      ).join('');
+      bindPills('trackPills', 'track');
+    }
+
+    async function loadJobs() {
+      try {
+        const res = await fetch('/api/jobs?include_hidden=true');
+        const data = await res.json();
+        allJobs = data.jobs || [];
+        currentProfile = data.profile || {};
+        if (currentProfile.board_title) {
+          document.getElementById('boardTitle').textContent = currentProfile.board_title;
+          document.title = currentProfile.board_title;
+        }
+        if (currentProfile.board_subtitle) {
+          document.getElementById('boardSubtitle').textContent = currentProfile.board_subtitle;
+        }
+        renderTrackPills(currentProfile.tracks || []);
+        updateStats(data.last_scan, data.preference_summary);
+        renderJobs();
+      } catch (e) {
+        document.getElementById('resultsCount').textContent = 'Error loading jobs: ' + e;
+      }
+    }
+
+    function updateStats(lastScan, prefSummary) {
+      const nonExpiredActive = allJobs.filter(j => j.status !== 'hidden' && getDeadlineInfo(j).kind !== 'expired');
+      const high = nonExpiredActive.filter(j => j.score_pct >= 75);
+      const closing = nonExpiredActive.filter(j => {
+        const dl = getDeadlineInfo(j);
+        return dl.daysLeft !== null && dl.daysLeft >= 0 && dl.daysLeft <= 21;
+      });
+      const favCount = allJobs.filter(j => isFav(j) && j.status !== 'hidden').length;
+      const appliedCount = allJobs.filter(j => j.status === 'applied').length;
+      const removedCount = allJobs.filter(j => j.status === 'hidden').length;
+
+      document.getElementById('statTotal').textContent = nonExpiredActive.length;
+      document.getElementById('statHigh').textContent = high.length;
+      document.getElementById('statClosing').textContent = closing.length;
+      document.getElementById('statShortlist').textContent = `${favCount} / ${appliedCount}`;
+
+      document.getElementById('pillShortlistCnt').textContent = favCount ? `(${favCount})` : '';
+      document.getElementById('pillClosingCnt').textContent = closing.length ? `(${closing.length})` : '';
+      document.getElementById('pillRemovedCnt').textContent = removedCount ? `(${removedCount})` : '';
+
+      if (prefSummary) {
+        document.getElementById('tasteBtn').textContent = `🧠 Taste Model: ${prefSummary.liked_count} ★ · ${prefSummary.disliked_count} ✕`;
+        const pos = (prefSummary.positive_signals || []).map(s => `<span class="badge badge-pref-pos">+ ${esc(s)}</span>`).join(' ');
+        const neg = (prefSummary.negative_signals || []).map(s => `<span class="badge badge-pref-neg">− ${esc(s)}</span>`).join(' ');
+        if (pos || neg) {
+          document.getElementById('tasteDetails').innerHTML =
+            `<div style="margin-bottom:6px;"><strong>Boosted from Favorites (${prefSummary.liked_count}):</strong> ${pos || '<span style="color:#94a3b8;">None yet</span>'}</div>` +
+            `<div><strong>Suppressed from Removals (${prefSummary.disliked_count}):</strong> ${neg || '<span style="color:#94a3b8;">None yet</span>'}</div>`;
+        } else {
+          document.getElementById('tasteDetails').textContent = 'Click ★ Shortlist on favorites or ✕ Remove on unwanted jobs to train instant re-ranking and weekly AI scoring.';
+        }
+      }
+
+      if (lastScan && lastScan.ran_at) {
+        const dt = new Date(lastScan.ran_at);
+        document.getElementById('lastScanInfo').textContent =
+          `Last scan: ${dt.toLocaleString()} · Model: ${lastScan.model_used || currentProfile.openrouter_model || ''}`;
+      }
+    }
+
+    function renderJobs() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const sortMode = document.getElementById('sortSelect').value;
+      const minScore = parseInt(document.getElementById('minScoreRange').value, 10) || 0;
+      const hideExpired = document.getElementById('hideExpiredDeadlines').checked;
+      const hideC1 = document.getElementById('hideStrictGerman').checked;
+      const engOnly = document.getElementById('englishOnly').checked;
+
+      const filtered = allJobs.filter(j => {
+        const dl = getDeadlineInfo(j);
+        const fav = isFav(j);
+
+        if (state.view === 'active' && j.status === 'hidden') return false;
+        if (state.view === 'shortlist' && (!fav || j.status === 'hidden')) return false;
+        if (state.view === 'closing') {
+          if (j.status === 'hidden') return false;
+          if (dl.daysLeft === null || dl.daysLeft < 0 || dl.daysLeft > 21) return false;
+        }
+        if (state.view === 'top' && (j.status === 'hidden' || j.score_pct < 75)) return false;
+        if (state.view === 'applied' && j.status !== 'applied') return false;
+        if (state.view === 'hidden' && j.status !== 'hidden') return false;
+
+        if (hideExpired && state.view !== 'applied' && state.view !== 'hidden' && dl.kind === 'expired') return false;
+        if (state.view !== 'shortlist' && state.view !== 'applied' && j.score_pct < minScore) return false;
+
+        if (state.track !== 'all' && j.track !== state.track) return false;
+        if (state.region === 'remote' && !(j.work_mode || '').toLowerCase().includes('remote') && !(j.location || '').toLowerCase().includes('remote')) return false;
+        if (state.region === 'onsite' && (j.work_mode || '').toLowerCase().includes('remote')) return false;
+        if (state.source !== 'all' && j.source !== state.source) return false;
+
+        if (hideC1 && state.view !== 'shortlist' && isStrictGerman(j.german_requirement)) return false;
+        if (engOnly && !isEnglishFriendly(j.german_requirement)) return false;
+
+        if (q) {
+          const hay = [j.title, j.institution, j.location, j.summary_en, j.track, (j.fit_highlights || []).join(' '), j.description].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (sortMode === 'deadline') {
+          const da = getDeadlineInfo(a).sortKey, db = getDeadlineInfo(b).sortKey;
+          return da !== db ? da - db : (b.score_pct || 0) - (a.score_pct || 0);
+        }
+        if (sortMode === 'shortlist_score') {
+          const fa = isFav(a) ? 1 : 0, fb = isFav(b) ? 1 : 0;
+          return fa !== fb ? fb - fa : (b.score_pct || 0) - (a.score_pct || 0);
+        }
+        if (sortMode === 'shortlist_deadline') {
+          const fa = isFav(a) ? 1 : 0, fb = isFav(b) ? 1 : 0;
+          if (fa !== fb) return fb - fa;
+          const da = getDeadlineInfo(a).sortKey, db = getDeadlineInfo(b).sortKey;
+          return da !== db ? da - db : (b.score_pct || 0) - (a.score_pct || 0);
+        }
+        if (sortMode === 'newest') {
+          const pa = a.published_at || '', pb = b.published_at || '';
+          return pa !== pb ? pb.localeCompare(pa) : (b.score_pct || 0) - (a.score_pct || 0);
+        }
+        return (b.score_pct || 0) - (a.score_pct || 0);
+      });
+
+      const sortDescriptions = {
+        score: 'qualification fit (%)',
+        deadline: 'soonest application deadline',
+        shortlist_score: 'shortlisted ★ first, then match score',
+        shortlist_deadline: 'shortlisted ★ first, then deadline',
+        newest: 'newest posting date'
+      };
+      document.getElementById('resultsCount').textContent =
+        `Showing ${filtered.length} curated role${filtered.length === 1 ? '' : 's'} · sorted by ${sortDescriptions[sortMode] || 'fit'}`;
+
+      const listEl = document.getElementById('jobList');
+      if (!filtered.length) {
+        listEl.innerHTML = `<div class="empty-state">
+          <h3>No matching roles yet</h3>
+          <p>Configure your CV under <strong>⚙️ Profile &amp; Search Config</strong> and click <strong>↻ Scan Fresh Jobs</strong>, or relax current filters.</p>
+        </div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((j, idx) => {
+        const sc = j.score_pct || 0;
+        const scClass = sc >= 78 ? 'score-high' : (sc >= 62 ? 'score-mid' : 'score-low');
+        const langClass = isStrictGerman(j.german_requirement) ? 'badge-lang-strict' : (isEnglishFriendly(j.german_requirement) ? 'badge-lang-ok' : 'badge-lang-mid');
+        const dl = getDeadlineInfo(j);
+        const fav = isFav(j);
+
+        const isMailto = (j.direct_apply_url || '').startsWith('mailto:');
+        const primaryLabel = isMailto ? `✉ Apply by Email (${esc(j.apply_email)})` : `Apply at ${esc(j.institution)} ↗`;
+        const secondarySiteBtn = (isMailto && j.institution_url) ? `<a href="${esc(j.institution_url)}" target="_blank" rel="noopener" class="btn-secondary">Employer Website ↗</a>` : '';
+        const copyEmailBtn = j.apply_email ? `<button class="btn-secondary" onclick="copyText('${esc(j.apply_email)}', 'Copied ${esc(j.apply_email)}')">Copy HR Email</button>` : '';
+        const refBtn = j.ref_number ? `<button class="btn-secondary" onclick="copyText('${esc(j.ref_number)}', 'Copied Ref ${esc(j.ref_number)}')">Ref: ${esc(j.ref_number)}</button>` : '';
+
+        const highlightsHtml = (j.fit_highlights || []).map(h => `<span class="fit-chip">✓ ${esc(h)}</span>`).join('');
+        const caveatHtml = j.caveats ? `<div class="caveat-box">⚠ ${esc(j.caveats)}</div>` : '';
+        const delta = j.pref_delta || 0;
+        const basePct = j.base_score_pct !== undefined ? j.base_score_pct : sc;
+        const prefReasons = (j.pref_reasons || []).join(', ');
+        const prefBadgeHtml = delta > 0
+          ? `<span class="badge badge-pref-pos" title="Base CV fit ${basePct}% + ${delta}% learned boost (${esc(prefReasons)})">🧠 +${delta}% Shortlist match</span>`
+          : (delta < 0 ? `<span class="badge badge-pref-neg" title="Base CV fit ${basePct}% ${delta}% learned penalty (${esc(prefReasons)})">🧠 ${delta}% Similar to removed</span>` : '');
+        const feedbackReasonBadge = (j.status === 'hidden' && j.feedback_reason)
+          ? `<span class="badge badge-lang-strict">Removed reason: ${esc(j.feedback_reason)}</span>` : '';
+
+        return `
+          <article class="job-card ${fav ? 'is-fav' : ''} ${dl.kind === 'urgent' ? 'is-urgent' : ''} ${j.status === 'applied' ? 'is-applied' : ''}">
+            <div class="card-head">
+              <div class="score-box ${scClass}" title="Base Score: ${basePct}% (Domain: ${j.score_domain}/45 · Role: ${j.score_role}/35 · Language: ${j.score_language}/20)">
+                <span class="score-num">${sc}%</span>
+                <span class="score-lbl">Match</span>
+              </div>
+
+              <div class="card-title-area">
+                <div class="badges-top">
+                  <span class="dl-badge ${dl.cls}">${esc(dl.label)}</span>
+                  ${prefBadgeHtml}
+                  ${feedbackReasonBadge}
+                  <span class="badge badge-track">${esc(j.track)}</span>
+                  <span class="badge ${langClass}">${esc(j.german_requirement)}</span>
+                  <span class="badge badge-mode">${esc(j.work_mode)}</span>
+                  <span class="badge badge-source">${esc(j.source)}</span>
+                </div>
+                <h2 class="job-title">${esc(j.title)}</h2>
+                <div class="institution-line">
+                  <span class="institution-name">${esc(j.institution)}</span>
+                  <span>·</span>
+                  <span>📍 ${esc(j.location || 'Germany')}</span>
+                  ${j.published_at ? `<span>·</span><span>Posted ${esc(j.published_at.slice(0, 10))}</span>` : ''}
+                </div>
+              </div>
+
+              <button class="fav-btn ${fav ? 'active' : ''}" onclick="toggleFavorite('${encodeURIComponent(j.job_id)}')">
+                <span class="fav-star">${fav ? '★' : '☆'}</span>
+                <span>${fav ? 'Shortlisted' : 'Shortlist'}</span>
+              </button>
+            </div>
+
+            <p class="summary-text">${esc(j.summary_en)}</p>
+            ${highlightsHtml ? `<div class="highlights-row">${highlightsHtml}</div>` : ''}
+            ${caveatHtml}
+            <div class="breakdown-line">
+              Score breakdown: <strong>Domain ${j.score_domain}/45</strong> · <strong>Role &amp; Qualifications ${j.score_role}/35</strong> · <strong>Language ${j.score_language}/20</strong>
+              ${j.description ? ` · <a href="#" onclick="toggleDesc('desc-${idx}'); return false;" style="color:var(--accent);font-weight:600;text-decoration:none;">Read full description ▾</a>` : ''}
+            </div>
+
+            ${j.description ? `<div id="desc-${idx}" class="desc-drawer">${esc(j.description)}</div>` : ''}
+
+            <div class="card-footer">
+              <div class="cta-group">
+                <a href="${esc(j.direct_apply_url)}" ${isMailto ? '' : 'target="_blank" rel="noopener"'} class="btn-apply">${primaryLabel}</a>
+                <span class="direct-type-tag">${esc(j.direct_apply_type)}</span>
+                ${secondarySiteBtn}
+                ${copyEmailBtn}
+                ${refBtn}
+                ${j.source_url ? `<a href="${esc(j.source_url)}" target="_blank" rel="noopener" class="source-tiny">(raw listing)</a>` : ''}
+              </div>
+
+              <div class="status-actions">
+                <button class="icon-btn ${j.status === 'applied' ? 'applied-on' : ''}" onclick="setStatus('${encodeURIComponent(j.job_id)}', '${j.status === 'applied' ? 'new' : 'applied'}')">
+                  ${j.status === 'applied' ? '✓ Applied' : 'Mark Applied'}
+                </button>
+                <button class="icon-btn" title="${j.status === 'hidden' ? 'Restore' : 'Remove role'}" onclick="setStatus('${encodeURIComponent(j.job_id)}', '${j.status === 'hidden' ? 'new' : 'hidden'}')">
+                  ${j.status === 'hidden' ? 'Restore' : '✕'}
+                </button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function toggleDesc(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('open');
+    }
+
+    function copyText(txt, msg) {
+      navigator.clipboard.writeText(txt);
+      showToast(msg);
+    }
+
+    function openProfileModal() {
+      document.getElementById('pfTitle').value = currentProfile.board_title || 'SciScout';
+      document.getElementById('pfEmail').value = currentProfile.recipient_email || '';
+      document.getElementById('pfName').value = currentProfile.candidate_name || '';
+      document.getElementById('pfModel').value = currentProfile.openrouter_model || 'google/gemini-3.8-flash';
+      document.getElementById('pfCv').value = currentProfile.cv_summary || '';
+      document.getElementById('pfLang').value = currentProfile.languages || '';
+      document.getElementById('pfDomains').value = currentProfile.target_domains || '';
+      document.getElementById('pfRoles').value = currentProfile.target_roles || '';
+      document.getElementById('pfQueries').value = (currentProfile.search_queries || []).join(', ');
+      document.getElementById('pfStrictDe').checked = currentProfile.strict_germany_only !== false;
+      document.getElementById('pfRelocOk').checked = currentProfile.relocation_ok !== false;
+      document.getElementById('profileModal').classList.add('open');
+    }
+
+    function closeProfileModal() {
+      document.getElementById('profileModal').classList.remove('open');
+    }
+
+    async function saveProfileForm(e) {
+      e.preventDefault();
+      const payload = {
+        board_title: document.getElementById('pfTitle').value.trim(),
+        recipient_email: document.getElementById('pfEmail').value.trim(),
+        candidate_name: document.getElementById('pfName').value.trim(),
+        openrouter_model: document.getElementById('pfModel').value.trim(),
+        cv_summary: document.getElementById('pfCv').value.trim(),
+        languages: document.getElementById('pfLang').value.trim(),
+        target_domains: document.getElementById('pfDomains').value.trim(),
+        target_roles: document.getElementById('pfRoles').value.trim(),
+        search_queries: document.getElementById('pfQueries').value.split(',').map(x => x.trim()).filter(Boolean),
+        strict_germany_only: document.getElementById('pfStrictDe').checked,
+        relocation_ok: document.getElementById('pfRelocOk').checked
+      };
+      try {
+        const res = await fetch('/api/profile', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          closeProfileModal();
+          await loadJobs();
+          showToast('Saved Candidate Profile & Search Settings!');
+        }
+      } catch (err) {
+        showToast('Error saving profile: ' + err);
+      }
+    }
+
+    function showRemoveLearningToast(encodedId) {
+      const t = document.getElementById('toast');
+      const reasons = ['Too junior / PhD student', 'Too wet-lab / hands-on', 'Sales / commercial', 'Wrong domain'];
+      t.innerHTML = `
+        <div><strong>✕ Removed &amp; added to negative training set</strong> <span style="opacity:0.8;font-size:12px;">(optional tag sharpens learning)</span></div>
+        <div class="toast-chips">
+          ${reasons.map(r => `<button class="toast-chip" onclick="tagRemovalReason('${encodedId}', '${r}')">${r}</button>`).join('')}
+          <button class="toast-chip" style="background:#0f766e;border-color:#14b8a6;" onclick="setStatus('${encodedId}', 'new')">↩ Undo</button>
+        </div>
+      `;
+      t.style.display = 'block';
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { t.style.display = 'none'; }, 7500);
+    }
+
+    async function tagRemovalReason(encodedId, reason) {
+      await fetch(`/api/jobs/${encodedId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ feedback_reason: reason })
+      });
+      await loadJobs();
+      showToast(`🧠 Saved negative signal: "${reason}"`);
+    }
+
+    async function toggleFavorite(encodedId) {
+      const id = decodeURIComponent(encodedId);
+      const item = allJobs.find(x => x.job_id === id);
+      if (!item) return;
+      const nextFav = !isFav(item);
+      const body = { is_favorite: nextFav };
+      if (!nextFav && item.status === 'saved') body.status = 'new';
+      const res = await fetch(`/api/jobs/${encodedId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (res.ok) {
+        await loadJobs();
+        showToast(nextFav ? '★ Shortlisted — similar roles now boosted!' : 'Removed from Shortlist');
+      }
+    }
+
+    async function setStatus(encodedId, newStatus) {
+      const res = await fetch(`/api/jobs/${encodedId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus })
+      });
+      if (res.ok) {
+        await loadJobs();
+        if (newStatus === 'hidden') showRemoveLearningToast(encodedId);
+        else showToast(newStatus === 'new' ? '↩ Restored role & updated taste model' : `Updated status → ${newStatus}`);
+      }
+    }
+
+    async function triggerScan() {
+      const btn = document.getElementById('scanBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Starting n8n Scan...';
+      try {
+        const res = await fetch('/api/trigger-scan', { method: 'POST' });
+        const data = await res.json();
+        showToast(data.message || 'Scan triggered!');
+        setTimeout(() => loadJobs(), 45000);
+      } catch (e) {
+        showToast('Could not trigger scan: ' + e);
+      } finally {
+        setTimeout(() => { btn.disabled = false; btn.textContent = '↻ Scan Fresh Jobs'; }, 5000);
+      }
+    }
+
+    loadJobs();
+  </script>
+</body>
+</html>

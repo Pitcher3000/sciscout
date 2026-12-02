@@ -1,0 +1,56 @@
+services:
+  sciscout:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: sciscout
+    restart: unless-stopped
+    ports:
+      - "${BOARD_PORT:-8080}:8080"
+    environment:
+      - TZ=${TZ:-Europe/Berlin}
+      - DB_PATH=/app/data/jobs.db
+      - PROFILE_PATH=/app/data/profile.json
+      - N8N_SCAN_WEBHOOK_URL=${N8N_SCAN_WEBHOOK_URL:-http://n8n:5678/webhook/sciscout-scan}
+      - PUBLIC_BOARD_URL=${PUBLIC_BOARD_URL:-http://localhost:8080}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - sciscout_net
+
+  # Optional bundled n8n instance — start with: docker compose --profile with-n8n up -d --build
+  # Skip this profile if you already run n8n on your server.
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: sciscout-n8n
+    profiles: ["with-n8n"]
+    restart: unless-stopped
+    ports:
+      - "${N8N_PORT:-5678}:5678"
+    environment:
+      - TZ=${TZ:-Europe/Berlin}
+      - GENERIC_TIMEZONE=${TZ:-Europe/Berlin}
+      - N8N_PORT=5678
+      - N8N_SECURE_COOKIE=false
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=168
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - sciscout_net
+
+volumes:
+  n8n_data:
+
+networks:
+  sciscout_net:
+    driver: bridge

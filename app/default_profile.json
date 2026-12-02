@@ -1,0 +1,31 @@
+{
+  "board_title": "SciScout",
+  "board_subtitle": "AI-curated weekly roles with direct employer links, deadline tracking & adaptive preference learning",
+  "candidate_name": "Alex Morgan",
+  "recipient_email": "you@example.com",
+  "strict_germany_only": true,
+  "relocation_ok": true,
+  "min_visible_score": 42,
+  "digest_min_score": 65,
+  "openrouter_model": "google/gemini-3.8-flash",
+  "cv_summary": "MSc / PhD-level specialist with 6+ years of experience in data science, bioinformatics / R&D analytics, Python pipelines, and cross-functional project coordination. Strong analytical, stakeholder management, and technical communication skills.",
+  "languages": "English (C1 — fluent working proficiency), German (A2 — basic working knowledge)",
+  "target_domains": "Biotech, Medtech, Life Sciences, Healthcare Tech, Data Science & Applied AI",
+  "target_roles": "Data Scientist, Bioinformatician, Computational Scientist, R&D Project Manager, Clinical Data Specialist, AI Evaluation Specialist",
+  "tracks": [
+    "R&D & Computational",
+    "Project & Clinical Management",
+    "Data & AI"
+  ],
+  "search_queries": [
+    "Data Scientist Biotech",
+    "Bioinformatics",
+    "Computational Biology",
+    "Medtech Data",
+    "Clinical Data Manager",
+    "R&D Project Manager",
+    "Machine Learning Healthcare",
+    "Biostatistics"
+  ],
+  "domain_keywords_regex": "bioinformatic|biotech|medtech|genomic|multiomic|ngs|computational|molecular|pharma|clinical|life science|biostat|diagnostics|medical device|health data|biomedical|data scien|machine learning|project manager"
+}
