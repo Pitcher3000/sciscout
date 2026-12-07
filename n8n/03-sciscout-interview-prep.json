@@ -1,0 +1,151 @@
+[
+  {
+    "id": "SciScoutInterviewPrepWf",
+    "name": "SciScout \u2014 03 Grounded AI Interview Prep Kit",
+    "description": null,
+    "active": false,
+    "nodes": [
+      {
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "sciscout-interview-prep",
+          "responseMode": "responseNode",
+          "options": {}
+        },
+        "id": "aip-wh",
+        "name": "Interview Prep Webhook",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          180,
+          300
+        ],
+        "webhookId": "sciscout-interview-prep-wh"
+      },
+      {
+        "parameters": {
+          "jsCode": "\nconst raw = $input.first()?.json || {};\nlet body = raw.body ?? raw;\nif (typeof body === 'string') {\n  try { body = JSON.parse(body); } catch (e) { body = {}; }\n}\nconst job = body.job || {};\nconst master = body.master_cv || {};\nconst tailored = body.tailored_summary || null;\nconst stage = String(body.stage || 'interview_invited');\nconst interviewNotes = String(body.interview_notes || '');\nconst model = (body.tier === 'flagship') ? 'anthropic/claude-sonnet-5.5' : 'deepseek/deepseek-v4.1-flash';\n\nconst sys = `You are an elite life-sciences & biotech interview coach preparing the candidate (from master_cv.basics.name) for an upcoming interview in Germany.\nPROVENANCE RULE (STRICT): Every personal example, metric, publication, skill, and STAR story MUST come strictly from master_cv. NEVER invent projects, tools, or German fluency beyond master_cv.\n\nReturn ONLY valid JSON:\n{\n  \"company_and_role_brief\": \"3-4 crisp sentences on what this lab/company cares about most and why they invited the candidate\",\n  \"elevator_pitch_60s\": \"Confident first-person 60-second 'Tell me about yourself' script tailored to this role (referencing real master_cv highlights)\",\n  \"technical_qa\": [\n    {\n      \"question\": \"Likely technical, scientific, or role-specific interview question\",\n      \"why_they_ask\": \"What the interviewer is testing\",\n      \"grounded_answer\": \"Strong, concise talking-point answer grounded strictly in the candidate's master_cv\",\n      \"source_ids\": [\"EXP-02b\", \"SKILL-01\"]\n    }\n  ],\n  \"star_stories\": [\n    {\n      \"theme\": \"e.g. Stakeholder Alignment / Cost Reduction / Cross-border Leadership / Custom Algorithm\",\n      \"source_id\": \"EXP-02c\",\n      \"situation\": \"...\",\n      \"task\": \"...\",\n      \"action\": \"...\",\n      \"result\": \"...\"\n    }\n  ],\n  \"gap_handling\": [\n    {\n      \"gap\": \"Honest gap from JD vs master_cv (e.g. candidate's stated language level, specific tool, or domain transition)\",\n      \"confident_script\": \"Honest, non-defensive framing that pivots to fast ramp-up and real transferable proof\"\n    }\n  ],\n  \"questions_to_ask\": [\n    {\n      \"question\": \"Smart, specific question the candidate should ask the interviewer\",\n      \"signal\": \"What positive signal this question sends\"\n    }\n  ],\n  \"logistics_checklist\": [\"3-5 quick prep bullets tailored to this interview stage (e.g. HR screen vs technical panel)\"]\n}\n\nProduce: 7 technical_qa items, 4 star_stories, 2-3 gap_handling scripts, 6 questions_to_ask, and 4 logistics_checklist items.`;\n\nreturn [{\n  json: {\n    model,\n    openrouter_body: {\n      model,\n      temperature: 0.25,\n      max_tokens: 5500,\n      ...(model.includes('deepseek') ? { reasoning: { enabled: false } } : {}),\n      response_format: { type: 'json_object' },\n      messages: [\n        { role: 'system', content: sys },\n        { role: 'user', content: JSON.stringify({ stage, interview_notes: interviewNotes, job, tailored_context: tailored, master_cv: master }) }\n      ]\n    }\n  }\n}];\n"
+        },
+        "id": "aip-prep",
+        "name": "Build Interview Prep Prompt",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          420,
+          300
+        ]
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "https://openrouter.ai/api/v1/chat/completions",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "openRouterApi",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.openrouter_body) }}",
+          "options": {
+            "timeout": 120000
+          }
+        },
+        "id": "aip-or",
+        "name": "OpenRouter \u2014 Generate Interview Prep",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          680,
+          300
+        ],
+        "credentials": {
+          "openRouterApi": {
+            "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+            "name": "OpenRouter API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "\nconst prev = $('Build Interview Prep Prompt').first().json;\nconst orResp = $input.first().json;\nlet c = orResp?.choices?.[0]?.message?.content || '{}';\nif (typeof c === 'string') {\n  c = c.replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```\\s*$/i, '').trim();\n  try { c = JSON.parse(c); } catch (e) { c = { _raw: c }; }\n}\nconst u = orResp?.usage || {};\nconst RATES = {\n  'deepseek/deepseek-v4.1-flash': [0.0503, 0.48],\n  'anthropic/claude-sonnet-5.5': [2.0, 10.0],\n};\nconst [pin, pout] = RATES[prev.model] || [1.0, 4.0];\nconst estUsd = Math.round((((u.prompt_tokens || 0) * pin + (u.completion_tokens || 0) * pout) / 1_000_000) * 100000) / 100000;\n\nreturn [{\n  json: {\n    model: prev.model,\n    prep: c,\n    cost: { prompt_tokens: u.prompt_tokens || 0, completion_tokens: u.completion_tokens || 0, est_usd: estUsd }\n  }\n}];\n"
+        },
+        "id": "aip-parse",
+        "name": "Parse Interview Prep JSON",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          940,
+          300
+        ]
+      },
+      {
+        "parameters": {
+          "respondWith": "firstIncomingItem",
+          "options": {}
+        },
+        "id": "aip-resp",
+        "name": "Respond to Webhook",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.1,
+        "position": [
+          1180,
+          300
+        ]
+      }
+    ],
+    "connections": {
+      "Interview Prep Webhook": {
+        "main": [
+          [
+            {
+              "node": "Build Interview Prep Prompt",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Build Interview Prep Prompt": {
+        "main": [
+          [
+            {
+              "node": "OpenRouter \u2014 Generate Interview Prep",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "OpenRouter \u2014 Generate Interview Prep": {
+        "main": [
+          [
+            {
+              "node": "Parse Interview Prep JSON",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Parse Interview Prep JSON": {
+        "main": [
+          [
+            {
+              "node": "Respond to Webhook",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Europe/Berlin"
+    },
+    "nodeGroups": [],
+    "sourceWorkflowId": null,
+    "versionMetadata": {
+      "name": null,
+      "description": null
+    }
+  }
+]

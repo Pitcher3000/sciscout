@@ -1,0 +1,151 @@
+[
+  {
+    "id": "SciScoutFeedbackEmailWf",
+    "name": "SciScout \u2014 05 Post-Rejection Feedback Email Drafter",
+    "description": null,
+    "active": false,
+    "nodes": [
+      {
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "sciscout-feedback-email",
+          "responseMode": "responseNode",
+          "options": {}
+        },
+        "id": "afe-wh",
+        "name": "Feedback Email Webhook",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          160,
+          300
+        ],
+        "webhookId": "sciscout-feedback-email-wh"
+      },
+      {
+        "parameters": {
+          "jsCode": "const b = $json.body || $json || {};\nconst lang = (b.language || 'en').toLowerCase() === 'de' ? 'de' : 'en';\nconst model = 'deepseek/deepseek-v4.1-flash';\n\nconst langInstr = lang === 'de'\n  ? `Write the email in polite, natural, concise German (Sie-Form). Sign off with:\\nMit freundlichen Gr\u00fc\u00dfen,\\nthe candidate`\n  : `Write the email in polite, natural, concise English. Sign off with:\\nBest regards,\\n${b.candidate_name || 'Candidate'}`;\n\nconst sys = `You are drafting a brief, gracious post-rejection feedback request email on behalf of the candidate (from master_cv.basics.name).\n${langInstr}\n\nStrict rules:\n- Length: 85 to 125 words max (easy for a busy recruiter, HR lead, or PI to scan and answer in 30 seconds).\n- Tone: warm, appreciative, mature, zero-pressure, never defensive or pushy.\n- No clich\u00e9 AI openers (\"I hope this email finds you well\", \"I am writing to express\", \"thrilled\", \"testament\").\n- Reference the exact role title and organization naturally (and reference number in the subject if provided).\n- If previous_stage indicates she reached an HR screen or interview, thank them for the conversation; otherwise thank them for reviewing her application.\n- Ask ONE concise, low-friction question inviting brief feedback (e.g., whether a specific skill, domain background, or qualification was the main gap) and reassure them that even a one-line reply is genuinely appreciated.\n- Return ONLY valid JSON:\n{\n  \"subject\": \"concise email subject line\",\n  \"body\": \"plain-text email body with proper paragraph breaks (\\\\n\\\\n)\"\n}`;\n\nconst userPayload = {\n  job_title: b.title || '',\n  organization: b.company || '',\n  location: b.location || '',\n  track: b.track || '',\n  ref_number: b.ref_number || '',\n  previous_stage: b.previous_stage || 'applied',\n  notes_or_rejection_context: b.interview_notes || '',\n  language: lang\n};\n\nreturn [{\n  json: {\n    job_id: b.job_id || '',\n    language: lang,\n    model,\n    openrouter_body: {\n      model,\n      temperature: 0.4,\n      max_tokens: 750,\n      reasoning: { enabled: false },\n      response_format: { type: 'json_object' },\n      messages: [\n        { role: 'system', content: sys },\n        { role: 'user', content: JSON.stringify(userPayload) }\n      ]\n    }\n  }\n}];"
+        },
+        "id": "afe-prep",
+        "name": "Prepare Prompt",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          400,
+          300
+        ]
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "https://openrouter.ai/api/v1/chat/completions",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "openRouterApi",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.openrouter_body) }}",
+          "options": {
+            "timeout": 45000
+          }
+        },
+        "id": "afe-or",
+        "name": "OpenRouter Small LLM",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          640,
+          300
+        ],
+        "credentials": {
+          "openRouterApi": {
+            "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+            "name": "OpenRouter API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "const meta = $('Prepare Prompt').first().json;\nconst resp = $json || {};\nlet content = resp?.choices?.[0]?.message?.content || '';\ncontent = content.replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```\\s*$/i, '').trim();\n\nlet parsed = {};\ntry {\n  parsed = JSON.parse(content);\n} catch (e) {\n  const m = content.match(/\\{[\\s\\S]*\\}/);\n  if (m) {\n    try { parsed = JSON.parse(m[0]); } catch (_) {}\n  }\n}\n\nconst usage = resp.usage || {};\nlet estUsd = 0;\nif (typeof usage.cost === 'number') {\n  estUsd = usage.cost;\n} else {\n  const pt = usage.prompt_tokens || 0;\n  const ct = usage.completion_tokens || 0;\n  estUsd = (pt * 0.14 + ct * 0.28) / 1e6;\n}\nestUsd = Math.round(estUsd * 100000) / 100000;\n\nreturn [{\n  json: {\n    ok: Boolean(parsed.subject && parsed.body),\n    job_id: meta.job_id,\n    language: meta.language,\n    subject: String(parsed.subject || '').trim(),\n    body: String(parsed.body || '').trim(),\n    model: meta.model,\n    est_usd: estUsd\n  }\n}];"
+        },
+        "id": "afe-parse",
+        "name": "Parse Feedback Email",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          880,
+          300
+        ]
+      },
+      {
+        "parameters": {
+          "respondWith": "json",
+          "responseBody": "={{ JSON.stringify($json) }}",
+          "options": {}
+        },
+        "id": "afe-res",
+        "name": "Respond JSON",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.1,
+        "position": [
+          1120,
+          300
+        ]
+      }
+    ],
+    "connections": {
+      "Feedback Email Webhook": {
+        "main": [
+          [
+            {
+              "node": "Prepare Prompt",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prepare Prompt": {
+        "main": [
+          [
+            {
+              "node": "OpenRouter Small LLM",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "OpenRouter Small LLM": {
+        "main": [
+          [
+            {
+              "node": "Parse Feedback Email",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Parse Feedback Email": {
+        "main": [
+          [
+            {
+              "node": "Respond JSON",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1"
+    },
+    "nodeGroups": [],
+    "sourceWorkflowId": null,
+    "versionMetadata": {
+      "name": null,
+      "description": null
+    }
+  }
+]

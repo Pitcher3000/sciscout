@@ -1,0 +1,151 @@
+[
+  {
+    "id": "SciScoutUrlImporterWf",
+    "name": "SciScout \u2014 06 Universal URL Importer & Self-Learning Extractor",
+    "description": null,
+    "active": false,
+    "nodes": [
+      {
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "sciscout-url-importer",
+          "responseMode": "responseNode",
+          "options": {}
+        },
+        "id": "aui-wh",
+        "name": "URL Import Webhook",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          160,
+          300
+        ],
+        "webhookId": "sciscout-url-importer-wh"
+      },
+      {
+        "parameters": {
+          "jsCode": "const b = $json.body || $json || {};\nconst model = 'deepseek/deepseek-v4.1-flash';\n\nconst sys = `You are a general-purpose job parser, fit scorer, and self-learning query generator for the candidate (use basics.name and location from master_cv).\nGiven a job posting scraped from a user-submitted URL (which the user specifically wants to save AND teach the weekly job board to discover more similar roles like), extract the complete structured job record, score it honestly against master_cv (crediting transferable PhD/postdoc/computational/infectious-disease/clinical-advisory skills without fabricating anything), AND extract self-learning search queries so future weekly scrapes automatically discover similar positions.\n\nScoring breakdown (0-100 total):\n- score_domain (0-45): Life sciences, Biotech, Pharma, CRO/Clinical Research, Diagnostics, Genomics, Infectious Disease/Immunology, Medtech, Academic Biology\n- score_role (0-25): Fit for PhD/Postdoc Bioinformatics, Scientific PM, Clinical Trial Management (PhD entry/associate), Clinical Data, Biotech R&D, Biology AI\n- score_language (0-15): 15 if English is sufficient / German optional, 9 if German helpful, 4 if German B2+ required (respect the candidate's exact language proficiency in master_cv)\n- score_location (0-15): 15 if the target location or Remote Germany, 10 if other Germany hybrid, 5 if outside Germany\n\nReturn ONLY valid JSON:\n{\n  \"job\": {\n    \"title\": \"Exact job title\",\n    \"institution\": \"Exact hiring company or university name\",\n    \"location\": \"City, Country (e.g. Munich, Germany)\",\n    \"is_bavaria\": boolean,\n    \"work_mode\": \"On-site\" | \"Hybrid\" | \"Remote\",\n    \"track\": \"Bioinformatics & Genomics\" | \"Scientific PM & Clinical Data\" | \"Clinical Research & Trials\" | \"Biology AI & ML\" | \"Biotech R&D\",\n    \"german_requirement\": \"None (English)\" | \"Bonus / Nice to have\" | \"B1-B2\" | \"Fluent (C1+)\",\n    \"score_pct\": integer 0-100,\n    \"score_domain\": integer 0-45,\n    \"score_role\": integer 0-25,\n    \"score_language\": integer 0-15,\n    \"score_location\": integer 0-15,\n    \"summary_en\": \"2-3 crisp sentences summarizing the role and how the candidate's background bridges to it\",\n    \"fit_highlights\": [\"3-4 concrete matching or transferable strengths from master_cv\"],\n    \"caveats\": [\"1-3 honest watch-outs (e.g. office-based, regulatory experience, language)\"],\n    \"description\": \"Clean readable job description text (keep key responsibilities & requirements, up to 4200 chars)\",\n    \"apply_email\": \"application email if present else empty string\",\n    \"application_deadline\": \"YYYY-MM-DD if stated else empty string\",\n    \"ref_number\": \"job or requisition ID if present else empty string\"\n  },\n  \"learned_signals\": {\n    \"ba_queries\": [\"1-3 short 2-4 word search queries for local/public job board APIs to find similar roles, e.g. 'Clinical Trial Manager'\"],\n    \"js_queries\": [\"1-2 concise Germany queries for LinkedIn/Google Jobs, e.g. 'associate clinical trial manager phd germany'\"],\n    \"role_keywords\": [\"3-6 lowercase keywords for scraper pre-filtering, e.g. 'clinical trial', 'cro', 'infectious disease', 'immunology'\"],\n    \"target_company\": \"hiring company name\",\n    \"learning_summary\": \"1 crisp sentence describing what similar roles/keywords the weekly scraper will now hunt for\"\n  }\n}`;\n\nconst userPayload = {\n  url: b.url || '',\n  page_title: b.page_title || '',\n  user_note: b.user_note || '',\n  json_ld: b.json_ld || null,\n  page_text: String(b.page_text || '').slice(0, 9000),\n  master_cv: b.master_cv || {},\n};\n\nreturn [{\n  json: {\n    url: b.url || '',\n    model,\n    openrouter_body: {\n      model,\n      temperature: 0.15,\n      max_tokens: 3200,\n      reasoning: { enabled: false },\n      response_format: { type: 'json_object' },\n      messages: [\n        { role: 'system', content: sys },\n        { role: 'user', content: JSON.stringify(userPayload) }\n      ]\n    }\n  }\n}];"
+        },
+        "id": "aui-prep",
+        "name": "Prepare URL Parse Prompt",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          400,
+          300
+        ]
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "https://openrouter.ai/api/v1/chat/completions",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "openRouterApi",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.openrouter_body) }}",
+          "options": {
+            "timeout": 60000
+          }
+        },
+        "id": "aui-or",
+        "name": "OpenRouter Parse & Learn",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          640,
+          300
+        ],
+        "credentials": {
+          "openRouterApi": {
+            "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+            "name": "OpenRouter API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "const meta = $('Prepare URL Parse Prompt').first().json;\nconst resp = $json || {};\nlet content = resp?.choices?.[0]?.message?.content || '';\ncontent = content.replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```\\s*$/i, '').trim();\n\nlet parsed = {};\ntry {\n  parsed = JSON.parse(content);\n} catch (e) {\n  const m = content.match(/\\{[\\s\\S]*\\}/);\n  if (m) { try { parsed = JSON.parse(m[0]); } catch (_) {} }\n}\n\nconst usage = resp.usage || {};\nlet estUsd = typeof usage.cost === 'number'\n  ? usage.cost\n  : ((usage.prompt_tokens || 0) * 0.0503 + (usage.completion_tokens || 0) * 0.48) / 1e6;\nestUsd = Math.round(estUsd * 100000) / 100000;\n\nreturn [{\n  json: {\n    ok: Boolean(parsed?.job?.title),\n    job: parsed.job || {},\n    learned_signals: parsed.learned_signals || {},\n    model: meta.model,\n    est_usd: estUsd,\n  }\n}];"
+        },
+        "id": "aui-parse",
+        "name": "Parse URL Import Result",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          880,
+          300
+        ]
+      },
+      {
+        "parameters": {
+          "respondWith": "json",
+          "responseBody": "={{ JSON.stringify($json) }}",
+          "options": {}
+        },
+        "id": "aui-res",
+        "name": "Respond JSON",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.1,
+        "position": [
+          1120,
+          300
+        ]
+      }
+    ],
+    "connections": {
+      "URL Import Webhook": {
+        "main": [
+          [
+            {
+              "node": "Prepare URL Parse Prompt",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prepare URL Parse Prompt": {
+        "main": [
+          [
+            {
+              "node": "OpenRouter Parse & Learn",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "OpenRouter Parse & Learn": {
+        "main": [
+          [
+            {
+              "node": "Parse URL Import Result",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Parse URL Import Result": {
+        "main": [
+          [
+            {
+              "node": "Respond JSON",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1"
+    },
+    "nodeGroups": [],
+    "sourceWorkflowId": null,
+    "versionMetadata": {
+      "name": null,
+      "description": null
+    }
+  }
+]

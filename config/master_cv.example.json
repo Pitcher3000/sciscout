@@ -1,0 +1,227 @@
+{
+  "version": "2.0-canonical",
+  "owner": "Alex Morgan",
+  "updated_at": "2026-01-01T00:00:00Z",
+  "basics": {
+    "id": "BASICS",
+    "name": "Alex Morgan",
+    "headline": "Senior Data & R&D Scientist | Python, Analytics Pipelines & Cross-Functional Delivery",
+    "email": "alex.morgan@example.com",
+    "phone": "+49 170 0000000",
+    "location": "Berlin, Germany",
+    "availability": "Immediately",
+    "relocation_germany": true,
+    "linkedin": "https://www.linkedin.com/in/alex-morgan-example/",
+    "github": "https://github.com/alex-morgan-example",
+    "github_handle": "alex-morgan-example",
+    "google_scholar": "https://scholar.google.com/citations?user=EXAMPLE"
+  },
+  "profiles_summaries": {
+    "SUM-01": "Data and R&D specialist with 6+ years of experience designing reproducible Python/SQL analytics pipelines, leading cross-functional projects, and translating complex technical datasets into clear product and business decisions.",
+    "SUM-02": "Research scientist with peer-reviewed publications, international multi-team project leadership, and hands-on computational modeling experience."
+  },
+  "key_achievements": [
+    {
+      "id": "ACH-01",
+      "text": "Led a 4-team cross-functional analytics initiative across 2 countries, delivering an automated data pipeline that reduced reporting turnaround time by 45%."
+    },
+    {
+      "id": "ACH-02",
+      "text": "Cut cloud compute and storage costs by 30% by refactoring legacy batch ETL workflows into containerized Python pipelines."
+    },
+    {
+      "id": "ACH-03",
+      "text": "Managed 6 concurrent stakeholder projects while maintaining 99.5% on-time milestone delivery and GDPR-compliant data governance."
+    },
+    {
+      "id": "ACH-04",
+      "text": "Mentored 12 junior analysts and engineers through code reviews, technical workshops, and onboarding documentation."
+    }
+  ],
+  "experience": [
+    {
+      "id": "EXP-01",
+      "company": "Northstar Analytics GmbH",
+      "position": "Senior Data & Analytics Specialist",
+      "location": "Berlin, Germany (Hybrid)",
+      "period": "2023 – Present",
+      "bullets": [
+        {
+          "id": "EXP-01a",
+          "text": "Designed and maintained production Python and SQL analytics pipelines processing 20M+ records per week."
+        },
+        {
+          "id": "EXP-01b",
+          "text": "Partnered with product, engineering, and clinical/domain leads to scope KPIs, experimental designs, and automated quality checks."
+        },
+        {
+          "id": "EXP-01c",
+          "text": "Implemented GDPR-compliant data validation and lineage auditing across internal reporting systems."
+        }
+      ]
+    },
+    {
+      "id": "EXP-02",
+      "company": "Helios Research Institute",
+      "position": "Computational Scientist & Project Coordinator",
+      "location": "Munich, Germany",
+      "period": "2020 – 2023",
+      "bullets": [
+        {
+          "id": "EXP-02a",
+          "text": "Coordinated a 4-group international research project resulting in 2 peer-reviewed first-author publications."
+        },
+        {
+          "id": "EXP-02b",
+          "text": "Built automated Linux/HPC batch workflows in Python, Bash, and R, reducing analysis time from days to hours."
+        },
+        {
+          "id": "EXP-02c",
+          "text": "Supervised 5 graduate students and led weekly technical training workshops for non-computational teammates."
+        }
+      ]
+    },
+    {
+      "id": "EXP-03",
+      "company": "BioMetric Systems AG",
+      "position": "Junior Data Analyst",
+      "location": "Hamburg, Germany",
+      "period": "2018 – 2020",
+      "bullets": [
+        {
+          "id": "EXP-03a",
+          "text": "Analyzed structured operational and experimental datasets in Python (pandas, scikit-learn) and R."
+        },
+        {
+          "id": "EXP-03b",
+          "text": "Created executive dashboards and automated weekly anomaly detection alerts for R&D leadership."
+        }
+      ]
+    }
+  ],
+  "education": [
+    {
+      "id": "EDU-01",
+      "school": "Technical University of Example",
+      "degree": "M.Sc.",
+      "area": "Data Science & Computational Systems",
+      "grade": "1.3 (Very Good)",
+      "location": "Munich, Germany",
+      "period": "2016 – 2018",
+      "thesis": "Scalable Probabilistic Modeling for Multi-Source Scientific Datasets"
+    },
+    {
+      "id": "EDU-02",
+      "school": "University of Example",
+      "degree": "B.Sc.",
+      "area": "Applied Mathematics & Life Sciences",
+      "grade": "1.6",
+      "location": "Berlin, Germany",
+      "period": "2013 – 2016",
+      "thesis": ""
+    }
+  ],
+  "skills": [
+    {
+      "id": "SKILL-01",
+      "category": "Programming & Data Engineering",
+      "proficiency": "Expert",
+      "items": [
+        "Python",
+        "SQL",
+        "Bash",
+        "R",
+        "Docker",
+        "Git",
+        "FastAPI"
+      ]
+    },
+    {
+      "id": "SKILL-02",
+      "category": "Analytics, ML & Modeling",
+      "proficiency": "Advanced",
+      "items": [
+        "pandas",
+        "scikit-learn",
+        "Statistical Modeling",
+        "Experiment Design",
+        "Data Visualization"
+      ]
+    },
+    {
+      "id": "SKILL-03",
+      "category": "Project & Stakeholder Delivery",
+      "proficiency": "Advanced",
+      "items": [
+        "Cross-functional Coordination",
+        "Agile / Scrum",
+        "GDPR Data Governance",
+        "Technical Documentation"
+      ]
+    }
+  ],
+  "languages": [
+    {
+      "id": "LANG-01",
+      "language": "English",
+      "level": "C1 (Full professional proficiency)"
+    },
+    {
+      "id": "LANG-02",
+      "language": "German",
+      "level": "B1 (Intermediate working knowledge)"
+    }
+  ],
+  "publication_metrics": {
+    "id": "PUB-METRICS",
+    "total_peer_reviewed": 4,
+    "h_index": 3,
+    "citations": 120,
+    "source_date": "2026-01"
+  },
+  "publications": [
+    {
+      "id": "PUB-01",
+      "year": 2023,
+      "journal": "Journal of Applied Data Systems",
+      "note": "First author",
+      "citation": "Morgan A., Patel R., Weber L. Automated Quality Auditing for High-Throughput Scientific Pipelines. J Appl Data Syst. 2023.",
+      "doi": "https://doi.org/10.1000/example-01"
+    },
+    {
+      "id": "PUB-02",
+      "year": 2022,
+      "journal": "Computational Methods Quarterly",
+      "note": "Shared first author",
+      "citation": "Morgan A., Lindner K. Reproducible Containerized Workflows at Scale. Comput Methods Q. 2022.",
+      "doi": "https://doi.org/10.1000/example-02"
+    }
+  ],
+  "awards_grants_training": [
+    {
+      "id": "AWD-01",
+      "type": "award",
+      "title": "Best Applied Analytics Presentation, European Data Forum (2023)"
+    },
+    {
+      "id": "GRANT-01",
+      "type": "grant",
+      "title": "Early-Career Research Mobility Fellowship (2021)"
+    }
+  ],
+  "teaching_mentoring": [
+    {
+      "id": "TEACH-01",
+      "text": "Mentored 12 junior analysts and graduate students in Python, reproducible pipelines, and statistical design (2020–present)."
+    }
+  ],
+  "references": [
+    {
+      "id": "REF-01",
+      "name": "Dr. Jordan Keller",
+      "position": "Head of R&D Analytics, Helios Research Institute",
+      "email": "references@example.com",
+      "relationship": "Former Research Supervisor"
+    }
+  ]
+}

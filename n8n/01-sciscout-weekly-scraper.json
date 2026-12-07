@@ -1,0 +1,364 @@
+[
+  {
+    "name": "SciScout \u2014 01 Weekly Job Scraper & Self-Learning Ranker",
+    "active": false,
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Europe/Berlin"
+    },
+    "nodes": [
+      {
+        "id": "node-sched-1",
+        "name": "Weekly Monday 08:00",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "weeks",
+                "weeksInterval": 1,
+                "triggerAtDay": [
+                  1
+                ],
+                "triggerAtHour": 8,
+                "triggerAtMinute": 0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "node-webhook-1",
+        "name": "Scan Webhook",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          180
+        ],
+        "webhookId": "sciscout-scan-wh",
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "sciscout-scan",
+          "responseMode": "onReceived",
+          "options": {}
+        }
+      },
+      {
+        "id": "node-manual-1",
+        "name": "Manual Test Run",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          360
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "node-scrape-1",
+        "name": "Scrape Free Job APIs & Build Batches",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          280,
+          180
+        ],
+        "parameters": {
+          "jsCode": "// Dynamically loads candidate CV & search settings from SciScout (/api/profile),\n// scrapes 5 free public APIs, deduplicates, and builds OpenRouter scoring batches.\n\nconst getJson = async (url, headers = {}) => {\n  try {\n    return await this.helpers.httpRequest({\n      method: 'GET',\n      url,\n      headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json', ...headers },\n      json: true,\n      timeout: 12000,\n    });\n  } catch (e) {\n    return { __error: String((e && e.message) || e).slice(0, 180) };\n  }\n};\n\n// Auto-discover SciScout container URL (bundled Docker network or host gateway)\nlet BOARD_API = 'http://sciscout:8080';\nlet profile = await getJson(`${BOARD_API}/api/profile`);\nif (profile && profile.__error) {\n  BOARD_API = 'http://host.docker.internal:8080';\n  profile = await getJson(`${BOARD_API}/api/profile`);\n}\nif (!profile || profile.__error) {\n  throw new Error('Cannot reach SciScout API at sciscout:8080 or host.docker.internal:8080');\n}\n\nconst MODEL = profile.openrouter_model || 'google/gemini-3.8-flash';\nconst strictDe = profile.strict_germany_only !== false;\nconst relocationOk = profile.relocation_ok !== false;\nconst tracks = Array.isArray(profile.tracks) && profile.tracks.length\n  ? profile.tracks\n  : ['R&D & Computational', 'Project & Clinical Management', 'Data & AI'];\n\nconst triggerInput = $input.first()?.json || {};\nconst webhookBody = triggerInput.body || triggerInput;\nconst skipEmail = Boolean(webhookBody.skip_email || webhookBody.source === 'ui_manual_button');\n\nconst stripHtml = (html) => {\n  if (!html) return '';\n  return String(html)\n    .replace(/<br\\s*\\/?>/gi, '\\n')\n    .replace(/<\\/p>/gi, '\\n\\n')\n    .replace(/<li[^>]*>/gi, '\u2022 ')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;/g, ' ')\n    .replace(/&amp;/g, '&')\n    .replace(/&lt;/g, '<')\n    .replace(/&gt;/g, '>')\n    .replace(/[ \\t]+/g, ' ')\n    .replace(/\\n{3,}/g, '\\n\\n')\n    .trim();\n};\n\nconst foreignRegex = /\\b(zurich|z\u00fcrich|switzerland|schweiz|basel|geneva|genf|bern|lausanne|zug|austria|\u00f6sterreich|oesterreich|vienna|wien|tirol|graz|salzburg|innsbruck|ebbs|france|frankreich|paris|lyon|mably|strasbourg|united kingdom|\\buk\\b|england|london|cambridge|oxford|edinburgh|netherlands|niederlande|amsterdam|utrecht|belgium|brussels|spain|madrid|barcelona|italy|milan|rome|poland|warsaw|krakow|turkey|istanbul|usa|united states|canada|toronto|australia|sydney|singapore|india|japan|boston|san francisco|palo alto|new york|denver|hawthorne|long beach|seattle|austin|chicago)\\b|(,\\s*(ca|ma|ny|tx|wa|co|il|nc|pa|nj)\\b)/i;\nconst germanRegex = /\\b(germany|deutschland|bayern|bavaria|baden[-_ ]w\u00fcrttemberg|baden[-_ ]wuerttemberg|hessen|hesse|nordrhein[-_ ]westfalen|north rhine|niedersachsen|lower saxony|sachsen|saxony|brandenburg|schleswig[-_ ]holstein|mecklenburg|th\u00fcringen|thueringen|rheinland[-_ ]pfalz|saarland|munich|m\u00fcnchen|berlin|hamburg|frankfurt|cologne|k\u00f6ln|stuttgart|d\u00fcsseldorf|duesseldorf|leipzig|dresden|heidelberg|t\u00fcbingen|tuebingen|mainz|bonn|essen|g\u00f6ttingen|goettingen|freiburg|mannheim|darmstadt|martinsried|planegg|penzberg|neuried|freising|regensburg|w\u00fcrzburg|wuerzburg|erlangen|n\u00fcrnberg|nuremberg|hannover|bremen|kiel|rostock|jena|potsdam|ulm|aachen|m\u00fcnster|muenster|karlsruhe|braunschweig|marburg|gie\u00dfen|giessen|wuppertal|bochum|dortmund|bielefeld|l\u00fcbeck|luebeck|greifswald|magdeburg|halle|augsburg|konstanz|biberach|ingelheim|leverkusen|ludwigshafen|holzkirchen|tutzing)\\b/i;\n\nconst isLocationAllowed = (loc) => {\n  if (!strictDe) return true;\n  const s = String(loc || '').trim();\n  if (!s || foreignRegex.test(s)) return false;\n  return germanRegex.test(s);\n};\n\n// Load known IDs & learned preference training profile\nconst knownResp = await getJson(`${BOARD_API}/api/known-ids`);\nconst knownSet = new Set(Array.isArray(knownResp.ids) ? knownResp.ids : []);\nconst prefProfile = await getJson(`${BOARD_API}/api/preference-profile`);\nconst prefPromptAddon = (prefProfile && prefProfile.llm_prompt_addon) ? String(prefProfile.llm_prompt_addon) : '';\nconst learnedBaQueries = Array.isArray(prefProfile?.learned_ba_queries) ? prefProfile.learned_ba_queries.map(s => String(s || '').trim()).filter(Boolean).slice(0, 6) : [];\nconst learnedRoleKeywords = Array.isArray(prefProfile?.learned_role_keywords) ? prefProfile.learned_role_keywords.map(s => String(s || '').trim().toLowerCase()).filter(s => s.length >= 3).slice(0, 24) : [];\nconst isInitialSeed = knownSet.size === 0;\n\nlet fetchedTotal = 0;\nconst rawCandidates = new Map();\n\n// 1. Bundesagentur f\u00fcr Arbeit (jobsuche.api.bund.dev)\nconst baHeaders = { 'X-API-Key': 'jobboerse-jobsuche' };\nconst _baseQueries = Array.isArray(profile.search_queries) && profile.search_queries.length\n  ? profile.search_queries\n  : ['Bioinformatics', 'Data Scientist Biotech', 'Medtech Data', 'R&D Project Manager'];\nconst _qSeen = new Set(_baseQueries.map(q => String(q).toLowerCase()));\nconst baQueries = [..._baseQueries, ...learnedBaQueries.filter(q => !_qSeen.has(q.toLowerCase()))];\nconst daysBack = isInitialSeed ? 30 : 10;\n\nconst baStubs = [];\nconst seenBaRefs = new Set();\nfor (const q of baQueries) {\n  const url = `https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v6/jobs?was=${encodeURIComponent(q)}&angebotsart=1&zeitarbeit=false&veroeffentlichtseit=${daysBack}&size=25`;\n  const data = await getJson(url, baHeaders);\n  const list = Array.isArray(data.ergebnisliste) ? data.ergebnisliste : [];\n  fetchedTotal += list.length;\n  for (const item of list) {\n    const ref = item.referenznummer || item.refnr;\n    if (!ref || seenBaRefs.has(ref)) continue;\n    seenBaRefs.add(ref);\n    if (knownSet.has(`ba:${ref}`)) continue;\n    const stubAddr = ((item.stellenlokationen || [])[0] || {}).adresse || {};\n    if (strictDe && stubAddr.land && stubAddr.land.toUpperCase() !== 'DEUTSCHLAND') continue;\n    baStubs.push(item);\n  }\n}\n\nfor (const stub of baStubs.slice(0, 45)) {\n  const ref = stub.referenznummer || stub.refnr;\n  const b64 = Buffer.from(String(ref)).toString('base64');\n  const det = await getJson(`https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobdetails/${b64}`, baHeaders);\n  const desc = det && !det.__error ? (det.stellenangebotsBeschreibung || '') : '';\n  const locs = (det && det.stellenlokationen) || stub.stellenlokationen || [];\n  const addr = (locs[0] && locs[0].adresse) || {};\n  if (strictDe && addr.land && addr.land.toUpperCase() !== 'DEUTSCHLAND') continue;\n  const locCheck = [addr.ort, addr.region, 'Germany'].filter(Boolean).join(', ');\n  if (!isLocationAllowed(locCheck)) continue;\n  const lowerDesc = desc.toLowerCase();\n  const workMode = (det && det.arbeitszeitHeimarbeitTelearbeit) || /100%\\s*remote|full[- ]remote/i.test(desc)\n    ? 'Remote'\n    : (/hybrid|homeoffice|home-office|mobile working|mobiles arbeiten/i.test(lowerDesc) ? 'Hybrid' : 'On-site');\n\n  rawCandidates.set(`ba:${ref}`, {\n    job_id: `ba:${ref}`,\n    source: 'Arbeitsagentur',\n    ref_number: ref,\n    title: (det && det.stellenangebotsTitel) || stub.stellenangebotsTitel || 'Open Position',\n    institution: (det && det.firma) || stub.firma || 'Employer',\n    location: [addr.ort, addr.region].filter(Boolean).join(', ') || 'Germany',\n    work_mode: workMode,\n    externe_url: (det && det.externeUrl) || stub.externeUrl || '',\n    partner_url: (det && det.allianzpartnerUrl) || '',\n    direct_apply_url: '',\n    source_url: `https://www.arbeitsagentur.de/jobsuche/jobdetail/${encodeURIComponent(ref)}`,\n    published_at: stub.datumErsteVeroeffentlichung || (stub.veroeffentlichungszeitraum && stub.veroeffentlichungszeitraum.von) || '',\n    description: desc,\n  });\n}\n\nconst domainRegex = new RegExp(`\\\\b(${profile.domain_keywords_regex || 'biotech|medtech|bioinformatic|data scien|clinical|machine learning'})\\\\b`, 'i');\n\n// 2. Arbeitnow\nfor (let page = 1; page <= 3; page++) {\n  const an = await getJson(`https://www.arbeitnow.com/api/job-board-api?page=${page}`);\n  const list = Array.isArray(an.data) ? an.data : [];\n  fetchedTotal += list.length;\n  for (const j of list) {\n    const jid = `an:${j.slug}`;\n    if (!j.slug || knownSet.has(jid) || rawCandidates.has(jid)) continue;\n    const loc = j.location || '';\n    if (!isLocationAllowed(loc)) continue;\n    const plain = stripHtml(j.description || '');\n    const hay = `${j.title} ${j.company_name} ${(j.tags || []).join(' ')} ${plain.slice(0, 1200)}`;\n    if (!domainRegex.test(hay)) continue;\n    rawCandidates.set(jid, {\n      job_id: jid,\n      source: 'Arbeitnow',\n      ref_number: '',\n      title: j.title || '',\n      institution: j.company_name || 'Company',\n      location: strictDe ? `${loc}, Germany`.replace(/Germany,\\s*Germany/i, 'Germany') : (loc || 'Remote'),\n      work_mode: j.remote ? 'Remote' : (/hybrid|homeoffice/i.test(plain) ? 'Hybrid' : 'On-site'),\n      externe_url: '',\n      partner_url: '',\n      direct_apply_url: '',\n      source_url: j.url || '',\n      published_at: j.created_at ? new Date(j.created_at * 1000).toISOString().slice(0, 10) : '',\n      description: plain,\n    });\n  }\n}\n\n// 3. Jobicy\nconst jcGeo = strictDe ? 'germany' : 'emea';\nconst jc = await getJson(`https://jobicy.com/api/v2/remote-jobs?count=50&geo=${jcGeo}`);\nconst jcList = Array.isArray(jc.jobs) ? jc.jobs : [];\nfetchedTotal += jcList.length;\nfor (const j of jcList) {\n  const jid = `jc:${j.id}`;\n  if (!j.id || knownSet.has(jid) || rawCandidates.has(jid)) continue;\n  const loc = j.jobGeo || '';\n  if (!isLocationAllowed(loc)) continue;\n  const plain = stripHtml(j.jobDescription || j.jobExcerpt || '');\n  const hay = `${j.jobTitle} ${j.companyName} ${(j.jobIndustry || []).join(' ')} ${plain.slice(0, 1200)}`;\n  if (!domainRegex.test(hay)) continue;\n  rawCandidates.set(jid, {\n    job_id: jid,\n    source: 'Jobicy',\n    ref_number: '',\n    title: j.jobTitle || '',\n    institution: j.companyName || 'Company',\n    location: loc || 'Remote',\n    work_mode: 'Remote',\n    externe_url: '',\n    partner_url: '',\n    direct_apply_url: '',\n    source_url: j.url || '',\n    published_at: (j.pubDate || '').slice(0, 10),\n    description: plain,\n  });\n}\n\n// 4. Himalayas\nconst hm = await getJson('https://himalayas.app/jobs/api?limit=50');\nconst hmList = Array.isArray(hm.jobs) ? hm.jobs : [];\nfetchedTotal += hmList.length;\nfor (const j of hmList) {\n  const slug = j.guid || `${j.companySlug}-${j.title}`;\n  const jid = `hm:${slug.slice(-80)}`;\n  if (knownSet.has(jid) || rawCandidates.has(jid)) continue;\n  const locs = Array.isArray(j.locationRestrictions) ? j.locationRestrictions.join(', ') : '';\n  if (!isLocationAllowed(locs)) continue;\n  const plain = stripHtml(j.description || j.excerpt || '');\n  const hay = `${j.title} ${j.companyName} ${(j.categories || []).join(' ')} ${plain.slice(0, 1200)}`;\n  if (!domainRegex.test(hay)) continue;\n  rawCandidates.set(jid, {\n    job_id: jid,\n    source: 'Himalayas',\n    ref_number: '',\n    title: j.title || '',\n    institution: j.companyName || 'Company',\n    location: locs || 'Remote',\n    work_mode: 'Remote',\n    externe_url: '',\n    partner_url: '',\n    direct_apply_url: (j.applicationLink && !j.applicationLink.includes('himalayas.app')) ? j.applicationLink : '',\n    source_url: j.guid || j.applicationLink || '',\n    published_at: j.pubDate ? new Date(j.pubDate * 1000).toISOString().slice(0, 10) : '',\n    description: plain,\n  });\n}\n\n// 5. AI Dev Jobs\nconst ai = await getJson('https://aidevboard.com/api/v1/jobs?per_page=50');\nconst aiList = Array.isArray(ai.jobs) ? ai.jobs : [];\nfetchedTotal += aiList.length;\nfor (const j of aiList) {\n  const jid = `ai:${j.id}`;\n  if (!j.id || knownSet.has(jid) || rawCandidates.has(jid)) continue;\n  const loc = j.location || '';\n  if (!isLocationAllowed(loc)) continue;\n  const plain = stripHtml(j.description || '');\n  const hay = `${j.title} ${j.company_name || ''} ${(j.tags || []).join(' ')} ${plain.slice(0, 1500)}`;\n  if (!domainRegex.test(hay)) continue;\n  rawCandidates.set(jid, {\n    job_id: jid,\n    source: 'AI Dev Jobs',\n    ref_number: '',\n    title: j.title || '',\n    institution: j.company_name || 'Company',\n    location: loc || 'Remote',\n    work_mode: /remote/i.test(`${loc} ${j.workplace || ''}`) ? 'Remote' : 'Hybrid',\n    externe_url: '',\n    partner_url: '',\n    direct_apply_url: j.apply_url || '',\n    source_url: j.url || '',\n    published_at: (j.published_at || '').slice(0, 10),\n    description: plain,\n  });\n}\n\nconst allUnseen = Array.from(rawCandidates.values());\nif (allUnseen.length === 0) {\n  return [{ json: { has_jobs: false, board_api: BOARD_API, skip_email: skipEmail, recipient_email: profile.recipient_email || '', fetched_total: fetchedTotal, new_total: 0, model: MODEL } }];\n}\n\nconst geoRule = strictDe\n  ? '1. GERMANY ONLY: Every role MUST be based in Germany (on-site, hybrid, or remote within Germany). If located outside Germany, set \"is_location_eligible\": false and \"score_pct\": 0.'\n  : '1. LOCATION ELIGIBILITY: Verify the role is eligible for the candidate; otherwise set \"is_location_eligible\": false and \"score_pct\": 0.';\nconst relocRule = relocationOk\n  ? '2. RELOCATION WELCOME: Willingness to relocate nationwide is 100% present and NEVER a downside. Treat every city equally and NEVER mention city location or relocation in \"caveats\".'\n  : '2. Consider location/hybrid practicality when writing caveats.';\n\nconst SYSTEM_PROMPT = `You evaluate job openings for ${profile.candidate_name || 'the candidate'}, returning strict JSON.\n\nCANDIDATE PROFILE:\n- Qualifications & CV Summary: ${profile.cv_summary}\n- Languages: ${profile.languages}\n- Target Domains: ${profile.target_domains}\n- Target Roles: ${profile.target_roles}\n\nGEOGRAPHIC & RELOCATION RULES:\n${geoRule}\n${relocRule}\n\nSCORING RUBRIC (0-100% total = score_domain + score_role + score_language):\n1. score_domain (0-45): Fit inside ${profile.target_domains}. Unrelated industries get 0-10.\n2. score_role (0-35): Fit for the candidate's seniority & target roles (${profile.target_roles}).\n3. score_language (0-20): Match against candidate language proficiency (${profile.languages}). If fluent C1 German is strictly required and candidate lacks C1 German, score 0-4 and cap total score_pct at <= 42.\n\nDEADLINE & DIRECT EMPLOYER LINK EXTRACTION:\n- application_deadline: Strict YYYY-MM-DD of the APPLICATION SUBMISSION DEADLINE if explicitly stated, OR \"rolling\" if open until filled, OR \"\". NEVER confuse start date or contract end date with the application submission deadline!\n- apply_url_in_text: Direct company/institution career URL or ATS URL if present in description, else \"\".\n- apply_email_in_text: Direct HR/application email if present in description, else \"\".\n- official_institution_domain: Canonical root domain of the hiring employer itself (e.g. \"roche.com\"), NEVER an aggregator.\n${prefPromptAddon}\n\nReturn ONLY a JSON object with key \"evaluations\" containing an array of objects with exact keys:\njob_id, is_location_eligible, score_pct, score_domain, score_role, score_language, track (one of: ${JSON.stringify(tracks)}), german_requirement (one of: \"English OK (No German needed)\", \"Basic German OK (A1-A2)\", \"Intermediate German (B1-B2)\", \"Fluent German Required (C1)\"), summary_en (2 concise sentences), fit_highlights (array of 2-3 short strings), caveats (short string or \"\"), application_deadline, apply_url_in_text, apply_email_in_text, official_institution_domain.`;\n\nconst BATCH_SIZE = 5;\nconst batches = [];\nfor (let i = 0; i < allUnseen.length; i += BATCH_SIZE) {\n  const slice = allUnseen.slice(i, i + BATCH_SIZE);\n  const promptJobs = slice.map(j => ({\n    job_id: j.job_id,\n    source: j.source,\n    title: j.title,\n    institution: j.institution,\n    location: j.location,\n    work_mode: j.work_mode,\n    partner_url: j.partner_url,\n    description_excerpt: (j.description || '').length <= 4800 ? (j.description || '') : ((j.description || '').slice(0, 2600) + '\\n...\\n' + (j.description || '').slice(-2200)),\n  }));\n\n  batches.push({\n    json: {\n      has_jobs: true,\n      board_api: BOARD_API,\n      skip_email: skipEmail,\n      recipient_email: profile.recipient_email || '',\n      batch_index: Math.floor(i / BATCH_SIZE),\n      fetched_total: fetchedTotal,\n      new_total: allUnseen.length,\n      model: MODEL,\n      raw_jobs: slice,\n      openrouter_body: {\n        model: MODEL,\n        temperature: 0.1,\n        response_format: { type: 'json_object' },\n        messages: [\n          { role: 'system', content: SYSTEM_PROMPT },\n          { role: 'user', content: JSON.stringify({ jobs: promptJobs }) }\n        ]\n      }\n    }\n  });\n}\n\nreturn batches;"
+        }
+      },
+      {
+        "id": "node-if-1",
+        "name": "Has Unseen Jobs?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          540,
+          180
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "id": "cond-has-jobs",
+                "leftValue": "={{ $json.has_jobs }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "node-openrouter-1",
+        "name": "OpenRouter \u2014 Score Against Candidate Profile",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          820,
+          80
+        ],
+        "onError": "continueRegularOutput",
+        "parameters": {
+          "method": "POST",
+          "url": "https://openrouter.ai/api/v1/chat/completions",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "openRouterApi",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "X-Title",
+                "value": "SciScout (Self-Hosted)"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.openrouter_body) }}",
+          "options": {
+            "timeout": 60000,
+            "batching": {
+              "batch": {
+                "batchSize": 2,
+                "batchInterval": 400
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "node-ingest-1",
+        "name": "Resolve Employer Links & Save to Board",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1100,
+          80
+        ],
+        "parameters": {
+          "jsCode": "const sourceBatches = $('Scrape Free Job APIs & Build Batches').all();\nconst rawMap = new Map();\nlet boardApi = 'http://sciscout:8080';\nlet fetchedTotal = 0;\nlet newTotal = 0;\nlet modelUsed = 'google/gemini-3.8-flash';\nlet skipEmail = false;\nlet recipientEmail = '';\n\nfor (const b of sourceBatches) {\n  boardApi = b.json.board_api || boardApi;\n  fetchedTotal = b.json.fetched_total || fetchedTotal;\n  newTotal = b.json.new_total || newTotal;\n  modelUsed = b.json.model || modelUsed;\n  skipEmail = Boolean(b.json.skip_email);\n  recipientEmail = b.json.recipient_email || recipientEmail;\n  for (const rj of (b.json.raw_jobs || [])) {\n    rawMap.set(rj.job_id, rj);\n  }\n}\n\nconst evalMap = new Map();\nfor (const item of $input.all()) {\n  try {\n    const content = item.json?.choices?.[0]?.message?.content || '';\n    if (!content) continue;\n    const cleaned = content.replace(/^```json\\s*/i, '').replace(/```\\s*$/i, '').trim();\n    const parsed = JSON.parse(cleaned);\n    const list = Array.isArray(parsed.evaluations) ? parsed.evaluations : (Array.isArray(parsed) ? parsed : []);\n    for (const ev of list) {\n      if (ev && ev.job_id) evalMap.set(ev.job_id, ev);\n    }\n  } catch (e) {}\n}\n\nconst mergedToSave = [];\nfor (const [jid, raw] of rawMap.entries()) {\n  const ev = evalMap.get(jid);\n  if (!ev) continue;\n  const okGeo = ev.is_location_eligible !== false;\n  const pct = okGeo ? Number(ev.score_pct || 0) : 0;\n  mergedToSave.push({\n    ...raw,\n    is_location_eligible: okGeo,\n    score_pct: Math.max(0, Math.min(100, Math.round(pct))),\n    score_domain: okGeo ? Number(ev.score_domain || 0) : 0,\n    score_role: okGeo ? Number(ev.score_role || 0) : 0,\n    score_language: okGeo ? Number(ev.score_language || 0) : 0,\n    track: ev.track || 'R&D & Computational',\n    german_requirement: ev.german_requirement || 'Unknown',\n    summary_en: ev.summary_en || '',\n    fit_highlights: Array.isArray(ev.fit_highlights) ? ev.fit_highlights : [],\n    caveats: ev.caveats || '',\n    application_deadline: ev.application_deadline || '',\n    apply_url_in_text: ev.apply_url_in_text || '',\n    apply_email_in_text: ev.apply_email_in_text || '',\n    official_institution_domain: ev.official_institution_domain || '',\n  });\n}\n\nconst ingestResp = await this.helpers.httpRequest({\n  method: 'POST',\n  url: `${boardApi}/api/resolve-and-ingest`,\n  body: {\n    jobs: mergedToSave,\n    fetched_total: fetchedTotal,\n    new_scored: evalMap.size,\n    model_used: modelUsed,\n    notes: `Scored ${evalMap.size}/${newTotal} roles from ${fetchedTotal} raw listings`\n  },\n  json: true,\n  timeout: 90000,\n});\n\nreturn [{\n  json: {\n    ingested: ingestResp.ingested || 0,\n    scored: evalMap.size,\n    skip_email: skipEmail || !recipientEmail || recipientEmail === 'you@example.com',\n    digest_subject: ingestResp.digest_subject,\n    digest_count: ingestResp.digest_top_count,\n    digest_html: ingestResp.digest_html,\n    digest_text: ingestResp.digest_text,\n    recipient: recipientEmail\n  }\n}];"
+        }
+      },
+      {
+        "id": "node-noop-digest-1",
+        "name": "Load Existing Weekly Digest",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          820,
+          280
+        ],
+        "parameters": {
+          "jsCode": "const b = $input.first()?.json || {};\nconst boardApi = b.board_api || 'http://sciscout:8080';\nconst recipient = b.recipient_email || '';\nconst digest = await this.helpers.httpRequest({ method: 'GET', url: `${boardApi}/api/weekly-digest`, json: true, timeout: 10000 });\nreturn [{ json: { ...digest, recipient, skip_email: Boolean(b.skip_email || !recipient || recipient === 'you@example.com') } }];"
+        }
+      },
+      {
+        "id": "node-if-email-1",
+        "name": "Should Send Weekly Email?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          1340,
+          180
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "id": "cond-send-email",
+                "leftValue": "={{ Boolean($json.skip_email) }}",
+                "rightValue": false,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "false",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "node-email-1",
+        "name": "Send Weekly Email Digest (Optional SMTP)",
+        "type": "n8n-nodes-base.emailSend",
+        "typeVersion": 2.1,
+        "position": [
+          1600,
+          80
+        ],
+        "onError": "continueRegularOutput",
+        "parameters": {
+          "fromEmail": "SciScout <noreply@example.com>",
+          "toEmail": "={{ $json.recipient }}",
+          "subject": "={{ $json.digest_subject || $json.subject || '\ud83c\udfaf SciScout \u2014 Weekly Report' }}",
+          "emailFormat": "both",
+          "text": "={{ $json.digest_text || $json.text || '' }}",
+          "html": "={{ $json.digest_html || $json.html || '' }}",
+          "options": {}
+        }
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "http://127.0.0.1:5678/webhook/sciscout-rejection-screen",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\"source\": \"weekly_monday_schedule\"}",
+          "options": {
+            "timeout": 60000
+          }
+        },
+        "id": "ss-rej-hook",
+        "name": "Weekly Deduped Rejection Check",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          360,
+          480
+        ],
+        "continueOnFail": true
+      }
+    ],
+    "connections": {
+      "Weekly Monday 08:00": {
+        "main": [
+          [
+            {
+              "node": "Scrape Free Job APIs & Build Batches",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Weekly Deduped Rejection Check",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Scan Webhook": {
+        "main": [
+          [
+            {
+              "node": "Scrape Free Job APIs & Build Batches",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Manual Test Run": {
+        "main": [
+          [
+            {
+              "node": "Scrape Free Job APIs & Build Batches",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Scrape Free Job APIs & Build Batches": {
+        "main": [
+          [
+            {
+              "node": "Has Unseen Jobs?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Has Unseen Jobs?": {
+        "main": [
+          [
+            {
+              "node": "OpenRouter \u2014 Score Against Candidate Profile",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Load Existing Weekly Digest",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "OpenRouter \u2014 Score Against Candidate Profile": {
+        "main": [
+          [
+            {
+              "node": "Resolve Employer Links & Save to Board",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Resolve Employer Links & Save to Board": {
+        "main": [
+          [
+            {
+              "node": "Should Send Weekly Email?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Load Existing Weekly Digest": {
+        "main": [
+          [
+            {
+              "node": "Should Send Weekly Email?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Should Send Weekly Email?": {
+        "main": [
+          [
+            {
+              "node": "Send Weekly Email Digest (Optional SMTP)",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          []
+        ]
+      }
+    },
+    "id": "SciScoutWeeklyScraperWf"
+  }
+]

@@ -1,0 +1,340 @@
+[
+  {
+    "id": "SciScoutTailorAuditWf",
+    "name": "SciScout \u2014 02 4-Stage Tailor, Provenance Check & Transferable Skills",
+    "description": null,
+    "active": false,
+    "nodes": [
+      {
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "sciscout-tailor-audit",
+          "responseMode": "responseNode",
+          "options": {}
+        },
+        "id": "ata-wh",
+        "name": "Tailor & Audit Webhook",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          160,
+          300
+        ],
+        "webhookId": "sciscout-tailor-audit-wh"
+      },
+      {
+        "parameters": {
+          "jsCode": "\nconst raw = $input.first()?.json || {};\nlet body = raw.body ?? raw;\nif (typeof body === 'string') {\n  try { body = JSON.parse(body); } catch (e) { body = {}; }\n}\nconst job = body.job || {};\nconst master = body.master_cv || {};\nconst tier = (body.tier === 'flagship') ? 'flagship' : 'balanced';\nconst cvStyleOverride = ['academic', 'industry'].includes(String(body.cv_style || '').toLowerCase()) ? String(body.cv_style).toLowerCase() : 'auto';\nconst fixViolations = Array.isArray(body.fix_violations) ? body.fix_violations : [];\nconst previousDraft = body.previous_draft || null;\nconst learnedLessons = Array.isArray(body.learned_lessons) ? body.learned_lessons : [];\n\nconst models = {\n  stage1: 'deepseek/deepseek-v4.1-flash',\n  stage2: tier === 'flagship' ? 'anthropic/claude-fable-5.2' : 'anthropic/claude-sonnet-5.5',\n  stage3: tier === 'flagship' ? 'openai/gpt-6.2-sol' : 'deepseek/deepseek-v4.1-flash',\n  stage4: tier === 'flagship' ? 'openai/gpt-6.2-sol' : 'deepseek/deepseek-v4.1-flash',\n};\n\nconst sys = `You are Stage 1 (JD Triage) of a strict provenance-gated general-purpose job application pipeline.\nAnalyze the job posting against the candidate's Canonical Master CV and return ONLY valid JSON:\n{\n  \"fit_score_10\": number (1.0 to 10.0),\n  \"role_track\": \"bioinformatics\" | \"scientific_pm\" | \"clinical_data\" | \"biology_ai\" | \"hybrid\",\n  \"cv_style\": \"academic\" | \"industry\" (academic for universities, Max Planck, Helmholtz, Klinikum/Uniklinikum, Postdoc, research institutes; industry for biotech, pharma, CRO, medtech, diagnostics, startups, corporate AI/data/PM),\n  \"cv_style_reason\": \"1 concise sentence explaining why academic or industry CV structure fits best\",\n  \"application_language\": \"en\" | \"de\",\n  \"hard_requirements\": [\"string (up to 8 concrete must-haves from the JD)\"],\n  \"nice_to_have\": [\"string (up to 5)\"],\n  \"ats_keywords\": [\"string (up to 12 exact keywords/phrases from the JD)\"],\n  \"strongest_matching_ids\": [\"exact provenance IDs from master_cv e.g. EXP-02, ACH-04, SKILL-01, PUB-02\"],\n  \"gaps_or_risks\": [\"honest gaps e.g. German B2 required vs candidate A1 \u2014 NEVER fabricate skills to hide gaps\"],\n  \"triage_summary\": \"2 concise sentences on fit and tailoring strategy\"\n}`;\n\nreturn [{\n  json: {\n    job,\n    master_cv: master,\n    tier,\n    cv_style_override: cvStyleOverride,\n    models,\n    fix_violations: fixViolations,\n    previous_draft: previousDraft,\n    learned_lessons: learnedLessons,\n    openrouter_body: {\n      model: models.stage1,\n      temperature: 0.1,\n      max_tokens: 1500,\n      reasoning: { enabled: false },\n      response_format: { type: 'json_object' },\n      messages: [\n        { role: 'system', content: sys },\n        { role: 'user', content: JSON.stringify({ job, master_cv: master }) }\n      ]\n    }\n  }\n}];\n"
+        },
+        "id": "ata-s1p",
+        "name": "Stage 1 Prep \u2014 JD Triage",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          360,
+          300
+        ]
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "https://openrouter.ai/api/v1/chat/completions",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "openRouterApi",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.openrouter_body) }}",
+          "options": {
+            "timeout": 120000
+          }
+        },
+        "id": "ata-s1",
+        "name": "Stage 1 \u2014 JD Triage (DeepSeek V4.1 Flash)",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          560,
+          300
+        ],
+        "credentials": {
+          "openRouterApi": {
+            "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+            "name": "OpenRouter API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "\nconst ctx = $('Stage 1 Prep \u2014 JD Triage').first().json;\nconst s1Resp = $input.first().json;\n\nfunction extractJson(resp) {\n  let c = resp?.choices?.[0]?.message?.content || '{}';\n  if (typeof c === 'string') {\n    c = c.replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```\\s*$/i, '').trim();\n    try { return JSON.parse(c); } catch (e) { return { _raw: c }; }\n  }\n  return c || {};\n}\n\nconst triage = extractJson(s1Resp);\nconst s1Usage = s1Resp?.usage || {};\n\nconst fixBlock = (ctx.fix_violations && ctx.fix_violations.length > 0)\n  ? `\\n\\nCRITICAL AUTO-FIX MODE: The previous draft FAILED the Provenance Audit Gate with these violations. You MUST fix EVERY SINGLE ONE strictly using only facts in master_cv:\\n${JSON.stringify(ctx.fix_violations, null, 2)}\\nPrevious draft to revise:\\n${JSON.stringify(ctx.previous_draft || {}, null, 2)}`\n  : '';\n\nconst lessonsBlock = (ctx.learned_lessons && ctx.learned_lessons.length > 0)\n  ? `\\n\\nLESSONS LEARNED FROM PAST REJECTIONS (apply ONLY where supported by master_cv, never fabricate):\\n- ${ctx.learned_lessons.join('\\n- ')}`\n  : '';\n\n\nconst effectiveCvStyle = (ctx.cv_style_override === 'academic' || ctx.cv_style_override === 'industry')\n  ? ctx.cv_style_override\n  : (String(triage.cv_style || '').toLowerCase() === 'academic' ? 'academic' : 'industry');\n\nconst styleInstructions = effectiveCvStyle === 'academic'\n  ? `CV STRUCTURE MODE: ACADEMIC / RESEARCH CV\n- Write a scholarly Academic CV tailored for PIs, search committees, and research institutes.\n- tailored_summary: 3-4 sentence Research Profile highlighting scientific questions, multiomics/genomics methodology, high-impact publications (top peer-reviewed venues from master_cv), and collaborative leadership.\n- key_highlights: 3-4 concise academic impact highlights (top papers, metrics, grants, and mentoring from master_cv).\n- selected_experience: 5-6 most relevant academic & research appointments with scientific and methodological depth (3-4 bullets each).\n- selected_publications: 8-12 prioritized publication IDs from master_cv (most relevant & highest-impact first).\n- selected_awards_grants: exact IDs from master_cv.awards_grants_training (e.g. [\"AWD-01\", \"GRANT-01\", ...]).\n- selected_teaching: exact IDs from master_cv.teaching_mentoring (e.g. [\"TEACH-01\", \"TEACH-02\", \"TEACH-03\"]).\n- cover_letter: REQUIRED 3-4 paragraph Academic Cover / Motivation Letter tailored to the PI / research group, connecting her scientific track record and transferable methods to their research program.`\n  : `CV STRUCTURE MODE: STRICTLY INDUSTRY & BUSINESS CV (1-2 Pages, ATS-Optimized)\n- Write a sharp, corporate/business-ready Industry CV tailored for Biotech, Pharma, CRO, Medtech, or Corporate recruiters.\n- STRICTLY NO ACADEMIC BLOAT: Do NOT mention H-index, citation counts, Google Scholar metrics, journal impact factors, thesis titles, or academic publication lists anywhere in the headline, summary, highlights, experience bullets, or cover letter!\n- tailored_summary: 3-4 sentence Executive Profile translating the candidate's PhD & research background into concrete business/industry value (multi-project delivery, cross-functional stakeholder alignment, clinical & GDPR data governance, cost reduction, scalable analytics).\n- key_highlights: 3-4 punchy, quantified business/delivery highlights backed by master_cv [ACH-*]/[EXP-*] (e.g. quantified leadership, cost/efficiency wins, and stakeholder delivery from master_cv).\n- selected_experience: 4-5 most relevant roles with crisp business-outcome bullets (3-4 bullets each) emphasizing transferable corporate/clinical/delivery skills (zero academic jargon).\n- selected_publications: [] (MUST be empty for Industry CV \u2014 publications belong strictly on Academic CVs).\n- selected_awards_grants: [] (MUST be empty for Industry CV).\n- selected_teaching: [] (MUST be empty for Industry CV).\n- cover_letter: REQUIRED 3-4 paragraph Industry/Business Cover Letter focused on operational value, stakeholder collaboration, and immediate team impact for this exact role (no academic bragging).`;\n\nconst sys = `You are Stage 2 (Tailored Draft) of a zero-hallucination CV & cover letter pipeline for the candidate.\n${styleInstructions}\n\nSTRICT PROVENANCE RULES:\n1. Every single factual claim, metric, date, employer, degree, publication, language level, and skill MUST exist in master_cv.\n2. NEVER invent tools, certifications, language fluency higher than stated in master_cv, years of experience beyond master_cv, or unverified metrics.\n3. EVERY summary sentence, EVERY key highlight, EVERY experience bullet, EVERY skill group, and EVERY cover letter paragraph MUST include explicit inline source-ID citations in square brackets matching IDs in master_cv (e.g. [EXP-02b], [ACH-04], [SKILL-01], [EDU-01], [PUB-02], [LANG-01]).\n4. Actively highlight TRANSFERABLE SKILLS: clearly bridge the candidate's verified achievements in master_cv to the target role's domain while staying 100% honest (frame as transferable expertise, never claim direct experience in a domain absent from master_cv).\n5. Write in the language specified by triage.application_language (default English if unclear). ALWAYS include a complete 3-4 paragraph cover_letter \u2014 NEVER omit cover_letter or leave paragraphs empty!\n\nReturn ONLY valid JSON:\n{\n  \"cv_style\": \"${effectiveCvStyle}\",\n  \"tailored_headline\": \"1-line tailored CV headline [SRC-ID]\",\n  \"tailored_summary\": \"3-4 sentence tailored summary with [SRC-ID] citations\",\n  \"key_highlights\": [\"3-4 concise verified highlights with [SRC-ID] citations\"],\n  \"selected_experience\": [\n    {\n      \"source_id\": \"EXP-01\",\n      \"company\": \"exact company from master_cv\",\n      \"position\": \"exact position from master_cv\",\n      \"location\": \"exact location from master_cv\",\n      \"period\": \"exact period from master_cv\",\n      \"bullets\": [\"Tailored bullet text backed strictly by master_cv [EXP-01a]\"]\n    }\n  ],\n  \"prioritized_skills\": [\n    { \"source_id\": \"SKILL-01\", \"category\": \"category name\", \"items\": [\"only skills verified in master_cv\"] }\n  ],\n  \"selected_publications\": [\"PUB-02\", \"PUB-01\"],\n  \"selected_awards_grants\": [],\n  \"selected_teaching\": [],\n  \"cover_letter\": {\n    \"subject\": \"Application for <Role> \u2014 the candidate (from master_cv.basics.name)\",\n    \"salutation\": \"Dear Hiring Team,\",\n    \"paragraphs\": [\n      \"Opening paragraph with [SRC-ID] citations...\",\n      \"Core evidence & transferable skills paragraph with [SRC-ID] citations...\",\n      \"Collaboration / domain motivation paragraph with [SRC-ID] citations...\",\n      \"Confident closing paragraph with [SRC-ID] citations...\"\n    ],\n    \"sign_off\": \"Kind regards,\\\\nthe candidate (from master_cv.basics.name)\"\n  }\n}${lessonsBlock}${fixBlock}`;\n\nreturn [{\n  json: {\n    ...ctx,\n    triage,\n    cv_style: effectiveCvStyle,\n    usage_s1: s1Usage,\n    openrouter_body: {\n      model: ctx.models.stage2,\n      max_tokens: 10000,\n      reasoning: { effort: 'low' },\n      response_format: { type: 'json_object' },\n      messages: [\n        { role: 'system', content: sys },\n        { role: 'user', content: JSON.stringify({ job: ctx.job, triage, master_cv: ctx.master_cv }) }\n      ]\n    }\n  }\n}];\n"
+        },
+        "id": "ata-s2p",
+        "name": "Stage 2 Prep \u2014 Tailored Draft",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          760,
+          300
+        ]
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "https://openrouter.ai/api/v1/chat/completions",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "openRouterApi",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.openrouter_body) }}",
+          "options": {
+            "timeout": 120000
+          }
+        },
+        "id": "ata-s2",
+        "name": "Stage 2 \u2014 Tailored Draft (Claude Sonnet 5.5 / Fable 5.2)",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          960,
+          300
+        ],
+        "credentials": {
+          "openRouterApi": {
+            "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+            "name": "OpenRouter API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "\nconst ctx = $('Stage 2 Prep \u2014 Tailored Draft').first().json;\nconst s2Resp = $input.first().json;\n\nfunction extractJson(resp) {\n  let c = resp?.choices?.[0]?.message?.content || '';\n  if (typeof c === 'string') {\n    c = c.replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```\\s*$/i, '').trim();\n    if (!c) return { _empty: true };\n    try { return JSON.parse(c); } catch (e) {\n      const m = c.match(/\\{[\\s\\S]*\\}/);\n      if (m) { try { return JSON.parse(m[0]); } catch (_) {} }\n      return { _raw: c.slice(0, 600) };\n    }\n  }\n  return c || { _empty: true };\n}\n\nconst draft = extractJson(s2Resp);\nconst s2Usage = s2Resp?.usage || {};\nconst s2Finish = s2Resp?.choices?.[0]?.finish_reason || '';\n\nconst sys = `You are Stage 3 (Provenance Audit & Transferable Skills Highlighter) for the candidate's job application.\n\nYOUR TWO JOBS:\n1. INVALID-CLAIM CHECK ONLY:\n   Cross-check factual claims in \"draft\" against \"master_cv\". Flag a violation ONLY if the draft makes an genuinely INVALID or FABRICATED claim:\n   - \"critical\": A skill, tool, programming language, degree, employer, publication, certification, or language fluency higher than master_cv that is NOT in master_cv, OR an altered date, inflated year count, wrong metric/grant amount/H-index, or false claim of direct experience in an unrelated domain.\n   - DO NOT penalize honest framing of transferable skills (e.g., explaining how her verified evolutionary/multiomics NGS & HPC experience transfers to cancer genomics, pharma, or clinical bioinformatics).\n   - DO NOT flag citation bracket syntax, punctuation, or harmless stylistic wording.\n   - \"warning\": Only if a phrasing slightly blurs the line between a transferable skill and direct experience (easy 1-line tighten).\n   - NEVER put a valid claim or \"No violation\" into violations[]. If there are no invalid claims, return violations: [] and passed: true.\n\n2. HIGHLIGHT TRANSFERABLE SKILLS:\n   Identify 3 to 5 of the candidate's strongest VERIFIED transferable skills from master_cv that directly bridge to this job's requirements (especially where the job is in an adjacent domain like oncology, pharma/biotech, clinical trials, or AI/data science).\n\nReturn ONLY valid JSON:\n{\n  \"passed\": boolean (true if NO critical invalid claims exist),\n  \"confidence_score\": integer 0-100,\n  \"checked_claims\": integer,\n  \"violations\": [\n    {\n      \"severity\": \"critical\" | \"warning\",\n      \"section\": \"summary | experience | skills | publications | cover_letter\",\n      \"claim\": \"exact invalid phrase\",\n      \"reason\": \"why this claim is unsupported by master_cv (under 25 words)\",\n      \"suggested_fix\": \"faithful replacement or honest transferable framing (under 25 words)\"\n    }\n  ],\n  \"transferable_skills\": [\n    {\n      \"candidate_skill\": \"verified skill/experience from master_cv\",\n      \"target_jd_need\": \"requirement or domain need from the job posting\",\n      \"bridge_pitch\": \"1 crisp sentence explaining how the candidate's verified track record transfers directly\",\n      \"source_id\": \"exact ID from master_cv e.g. EXP-01, SKILL-02, ACH-04\"\n    }\n  ],\n  \"audit_summary\": \"1-2 concise sentences summarizing claim validity and transferable fit\"\n}`;\n\nreturn [{\n  json: {\n    ...ctx,\n    draft,\n    s2_finish_reason: s2Finish,\n    usage_s2: s2Usage,\n    openrouter_body: {\n      model: ctx.models.stage3,\n      max_tokens: 6000,\n      ...(ctx.models.stage3.includes('deepseek') ? { temperature: 0.1, reasoning: { enabled: false } } : { reasoning: { effort: 'low' } }),\n      response_format: { type: 'json_object' },\n      messages: [\n        { role: 'system', content: sys },\n        { role: 'user', content: JSON.stringify({ job: { title: ctx.job?.title, company: ctx.job?.company, track: ctx.job?.track, summary: ctx.job?.summary }, triage: ctx.triage, master_cv: ctx.master_cv, draft }) }\n      ]\n    }\n  }\n}];\n"
+        },
+        "id": "ata-s3p",
+        "name": "Stage 3 Prep \u2014 Provenance Audit Gate",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1160,
+          300
+        ]
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "https://openrouter.ai/api/v1/chat/completions",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "openRouterApi",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.openrouter_body) }}",
+          "options": {
+            "timeout": 120000
+          }
+        },
+        "id": "ata-s3",
+        "name": "Stage 3 \u2014 Provenance Audit (GPT-6.2 Sol / DeepSeek Flash)",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1360,
+          300
+        ],
+        "credentials": {
+          "openRouterApi": {
+            "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+            "name": "OpenRouter API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "\nconst ctx = $('Stage 3 Prep \u2014 Provenance Audit Gate').first().json;\nconst s3Resp = $input.first().json;\n\nfunction extractJson(resp) {\n  let c = resp?.choices?.[0]?.message?.content || '{}';\n  if (typeof c === 'string') {\n    c = c.replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```\\s*$/i, '').trim();\n    try { return JSON.parse(c); } catch (e) { return { _raw: c }; }\n  }\n  return c || {};\n}\n\nconst audit = extractJson(s3Resp);\nconst s3Usage = s3Resp?.usage || {};\n\nconst sys = `You are Stage 4 (ATS Form Mapping & Screening Question Detector).\nMap standard German/European ATS application form fields strictly from master_cv, and anticipate the 6 most likely ATS screening questions (concise, max 6 items) for this specific job posting.\nCRITICAL RULE: If a field or screening question is NOT answered in master_cv (e.g., exact salary expectation, German work permit/visa type, driver's license, specific start date beyond 'Immediately'), you MUST set \"value\": \"\" and \"needs_user_input\": true \u2014 NEVER guess!\n\nReturn ONLY valid JSON:\n{\n  \"ats_fields\": [\n    { \"field\": \"Full Name\", \"value\": \"string\", \"source_id\": \"BASICS\", \"needs_user_input\": false },\n    { \"field\": \"Email\", \"value\": \"string\", \"source_id\": \"BASICS\", \"needs_user_input\": false },\n    { \"field\": \"Phone\", \"value\": \"string\", \"source_id\": \"BASICS\", \"needs_user_input\": false },\n    { \"field\": \"Location\", \"value\": \"string\", \"source_id\": \"BASICS\", \"needs_user_input\": false },\n    { \"field\": \"LinkedIn\", \"value\": \"string\", \"source_id\": \"BASICS\", \"needs_user_input\": false },\n    { \"field\": \"GitHub\", \"value\": \"string\", \"source_id\": \"BASICS\", \"needs_user_input\": false },\n    { \"field\": \"Google Scholar\", \"value\": \"string\", \"source_id\": \"BASICS\", \"needs_user_input\": false },\n    { \"field\": \"Earliest Start / Availability\", \"value\": \"string\", \"source_id\": \"BASICS\", \"needs_user_input\": false },\n    { \"field\": \"Willing to Relocate (Germany)\", \"value\": \"Yes\", \"source_id\": \"BASICS\", \"needs_user_input\": false },\n    { \"field\": \"Salary Expectation (EUR/yr)\", \"value\": \"\", \"source_id\": \"\", \"needs_user_input\": true },\n    { \"field\": \"EU / Germany Work Authorization\", \"value\": \"\", \"source_id\": \"\", \"needs_user_input\": true }\n  ],\n  \"screening_questions\": [\n    {\n      \"question\": \"Likely ATS screening question from this JD\",\n      \"suggested_answer\": \"strictly grounded answer from master_cv or empty string if unknown\",\n      \"source_ids\": [\"EXP-02\"],\n      \"needs_user_input\": boolean,\n      \"note\": \"why user confirmation is needed, if applicable\"\n    }\n  ]\n}`;\n\nreturn [{\n  json: {\n    ...ctx,\n    audit,\n    usage_s3: s3Usage,\n    openrouter_body: {\n      model: ctx.models.stage4,\n      max_tokens: 4000,\n      ...(ctx.models.stage4.includes('deepseek') ? { temperature: 0.1, reasoning: { enabled: false } } : { reasoning: { effort: 'low' } }),\n      response_format: { type: 'json_object' },\n      messages: [\n        { role: 'system', content: sys },\n        { role: 'user', content: JSON.stringify({ job: ctx.job, triage: ctx.triage, master_cv: ctx.master_cv }) }\n      ]\n    }\n  }\n}];\n"
+        },
+        "id": "ata-s4p",
+        "name": "Stage 4 Prep \u2014 ATS Form Mapping",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1560,
+          300
+        ]
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "https://openrouter.ai/api/v1/chat/completions",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "openRouterApi",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.openrouter_body) }}",
+          "options": {
+            "timeout": 120000
+          }
+        },
+        "id": "ata-s4",
+        "name": "Stage 4 \u2014 ATS Form Mapping (GPT-6.2 Sol)",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1760,
+          300
+        ],
+        "credentials": {
+          "openRouterApi": {
+            "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+            "name": "OpenRouter API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "\nconst ctx = $('Stage 4 Prep \u2014 ATS Form Mapping').first().json;\nconst s4Resp = $input.first().json;\n\nfunction extractJson(resp) {\n  let c = resp?.choices?.[0]?.message?.content || '{}';\n  if (typeof c === 'string') {\n    c = c.replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```\\s*$/i, '').trim();\n    try { return JSON.parse(c); } catch (e) { return { _raw: c }; }\n  }\n  return c || {};\n}\n\nconst formMap = extractJson(s4Resp);\nconst usage_s4 = s4Resp?.usage || {};\n\n// Enforce strict provenance gate in code: any critical violation => passed = false\nconst audit = ctx.audit || {};\nconst rawViol = Array.isArray(audit.violations) ? audit.violations : [];\nconst violations = rawViol.filter(v => !/\\bno violation\\b|\\bvalid claim\\b|\\baccurately supported\\b/i.test(String(v?.reason || '')));\nconst hasCritical = violations.some(v => String(v?.severity || '').toLowerCase() === 'critical');\nconst strictPassed = (Boolean(audit.passed) || violations.length === 0) && !hasCritical && Number(audit.checked_claims || 0) > 0;\n\n// Strip [SRC-ID] citations cleanly for recruiter-ready export\nfunction stripCite(s) {\n  return String(s || '')\n    .replace(/\\s*\\[(?:BASICS|PUB-METRICS|[A-Z]+-\\d+[a-z]?)(?:\\s*,\\s*(?:BASICS|PUB-METRICS|[A-Z]+-\\d+[a-z]?))*\\]/g, '')\n    .replace(/\\s+([.,;:])/g, '$1')\n    .replace(/\\s{2,}/g, ' ')\n    .trim();\n}\n\nconst draft = ctx.draft || {};\nconst resolvedCvStyle = (draft.cv_style === 'academic' || draft.cv_style === 'industry') ? draft.cv_style : (ctx.cv_style || 'industry');\nconst cleanDraft = {\n  cv_style: resolvedCvStyle,\n  tailored_headline: stripCite(draft.tailored_headline),\n  tailored_summary: stripCite(draft.tailored_summary),\n  key_highlights: (draft.key_highlights || []).map(stripCite).filter(Boolean),\n  selected_experience: (draft.selected_experience || []).map(e => ({\n    ...e,\n    bullets: (e.bullets || []).map(stripCite),\n  })),\n  prioritized_skills: draft.prioritized_skills || [],\n  selected_publications: draft.selected_publications || [],\n  selected_awards_grants: draft.selected_awards_grants || [],\n  selected_teaching: draft.selected_teaching || [],\n  cover_letter: draft.cover_letter ? {\n    subject: stripCite(draft.cover_letter.subject),\n    salutation: stripCite(draft.cover_letter.salutation),\n    paragraphs: (draft.cover_letter.paragraphs || []).map(stripCite),\n    sign_off: stripCite(draft.cover_letter.sign_off),\n  } : null,\n};\n\n// Estimate real USD cost per stage from OpenRouter usage (per 1M tokens)\nconst RATES = {\n  'deepseek/deepseek-v4.1-flash': [0.0503, 0.48],\n  'anthropic/claude-sonnet-5.5': [2.0, 10.0],\n  'anthropic/claude-fable-5.2': [8.0, 40.0],\n  'openai/gpt-6.2-sol': [2.0, 10.0],\n};\n\nfunction calcCost(model, u) {\n  const [pin, pout] = RATES[model] || [1.0, 4.0];\n  const pt = Number(u?.prompt_tokens || 0);\n  const ct = Number(u?.completion_tokens || 0);\n  const usd = (pt * pin + ct * pout) / 1_000_000;\n  return { model, prompt_tokens: pt, completion_tokens: ct, est_usd: Math.round(usd * 100000) / 100000 };\n}\n\nconst costs = {\n  stage1: calcCost(ctx.models.stage1, ctx.usage_s1),\n  stage2: calcCost(ctx.models.stage2, ctx.usage_s2),\n  stage3: calcCost(ctx.models.stage3, ctx.usage_s3),\n  stage4: calcCost(ctx.models.stage4, usage_s4),\n};\ncosts.total_usd = Math.round((costs.stage1.est_usd + costs.stage2.est_usd + costs.stage3.est_usd + costs.stage4.est_usd) * 100000) / 100000;\n\nreturn [{\n  json: {\n    s2_finish_reason: ctx.s2_finish_reason || '',\n    tier: ctx.tier,\n    cv_style: resolvedCvStyle,\n    models: ctx.models,\n    triage: ctx.triage,\n    cited_draft: draft,\n    clean_draft: cleanDraft,\n    audit: {\n      passed: strictPassed,\n      confidence_score: Number(audit.confidence_score || 0),\n      checked_claims: Number(audit.checked_claims || 0),\n      violations,\n      transferable_skills: Array.isArray(audit.transferable_skills) ? audit.transferable_skills.slice(0, 6) : [],\n      audit_summary: String(audit.audit_summary || ''),\n    },\n    form_mapping: formMap,\n    costs,\n  }\n}];\n"
+        },
+        "id": "ata-asm",
+        "name": "Assemble Provenance-Gated Packet",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1960,
+          300
+        ]
+      },
+      {
+        "parameters": {
+          "respondWith": "firstIncomingItem",
+          "options": {}
+        },
+        "id": "ata-resp",
+        "name": "Respond to Webhook",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.1,
+        "position": [
+          2160,
+          300
+        ]
+      }
+    ],
+    "connections": {
+      "Tailor & Audit Webhook": {
+        "main": [
+          [
+            {
+              "node": "Stage 1 Prep \u2014 JD Triage",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Stage 1 Prep \u2014 JD Triage": {
+        "main": [
+          [
+            {
+              "node": "Stage 1 \u2014 JD Triage (DeepSeek V4.1 Flash)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Stage 1 \u2014 JD Triage (DeepSeek V4.1 Flash)": {
+        "main": [
+          [
+            {
+              "node": "Stage 2 Prep \u2014 Tailored Draft",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Stage 2 Prep \u2014 Tailored Draft": {
+        "main": [
+          [
+            {
+              "node": "Stage 2 \u2014 Tailored Draft (Claude Sonnet 5.5 / Fable 5.2)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Stage 2 \u2014 Tailored Draft (Claude Sonnet 5.5 / Fable 5.2)": {
+        "main": [
+          [
+            {
+              "node": "Stage 3 Prep \u2014 Provenance Audit Gate",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Stage 3 Prep \u2014 Provenance Audit Gate": {
+        "main": [
+          [
+            {
+              "node": "Stage 3 \u2014 Provenance Audit (GPT-6.2 Sol / DeepSeek Flash)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Stage 3 \u2014 Provenance Audit (GPT-6.2 Sol / DeepSeek Flash)": {
+        "main": [
+          [
+            {
+              "node": "Stage 4 Prep \u2014 ATS Form Mapping",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Stage 4 Prep \u2014 ATS Form Mapping": {
+        "main": [
+          [
+            {
+              "node": "Stage 4 \u2014 ATS Form Mapping (GPT-6.2 Sol)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Stage 4 \u2014 ATS Form Mapping (GPT-6.2 Sol)": {
+        "main": [
+          [
+            {
+              "node": "Assemble Provenance-Gated Packet",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Assemble Provenance-Gated Packet": {
+        "main": [
+          [
+            {
+              "node": "Respond to Webhook",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Europe/Berlin"
+    },
+    "nodeGroups": [],
+    "sourceWorkflowId": null,
+    "versionMetadata": {
+      "name": null,
+      "description": null
+    }
+  }
+]

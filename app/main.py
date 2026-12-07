@@ -552,7 +552,7 @@ def extract_job_signals(job: Dict[str, Any]) -> List[tuple[str, float]]:
     return signals
 
 
-def compute_preference_model(all_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+def compute_preference_model(all_rows: List[Dict[str, Any]], calibrations: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     liked = [
         r for r in all_rows
         if (r.get("is_favorite") or r.get("status") in ("saved", "applied") or r.get("user_feedback") == "liked")
@@ -579,6 +579,25 @@ def compute_preference_model(all_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
         if "sales" in reason or "commercial" in reason:
             neg_counts["role:Commercial / Sales / Marketing"] = neg_counts.get("role:Commercial / Sales / Marketing", 0.0) + 6.0
 
+    row_by_id = {r["job_id"]: r for r in all_rows}
+    for cal in (calibrations or []):
+        delta = int(cal.get("delta_pct") or 0)
+        if abs(delta) < 3:
+            continue
+        ref_row = row_by_id.get(cal["job_id"]) or cal
+        strength = min(3.0, abs(delta) / 14.0)
+        reason_l = (cal.get("reason") or "").lower()
+        target_map = pos_counts if delta > 0 else neg_counts
+        for sig, w in extract_job_signals(ref_row):
+            target_map[sig] = target_map.get(sig, 0.0) + (w * strength)
+        if delta < 0:
+            if "wet-lab" in reason_l or "bench" in reason_l:
+                neg_counts["role:Lab / Technical Assistant"] = neg_counts.get("role:Lab / Technical Assistant", 0.0) + (4.0 * strength)
+            if "junior" in reason_l or "phd student" in reason_l:
+                neg_counts["role:PhD student role"] = neg_counts.get("role:PhD student role", 0.0) + (4.0 * strength)
+            if "sales" in reason_l or "commercial" in reason_l:
+                neg_counts["role:Commercial / Sales / Marketing"] = neg_counts.get("role:Commercial / Sales / Marketing", 0.0) + (4.0 * strength)
+
     net_weights: Dict[str, float] = {}
     for sig in set(pos_counts) | set(neg_counts):
         diff = pos_counts.get(sig, 0.0) - neg_counts.get(sig, 0.0)
@@ -597,14 +616,28 @@ def compute_preference_model(all_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
-def apply_preference_scoring(rows: List[Dict[str, Any]]) -> tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    model = compute_preference_model(rows)
+def apply_preference_scoring(rows: List[Dict[str, Any]], calibrations: Optional[List[Dict[str, Any]]] = None) -> tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    cals = calibrations or []
+    cal_map = {c["job_id"]: c for c in cals}
+    model = compute_preference_model(rows, calibrations=cals)
     weights = model["net_weights"]
-    has_training = bool(model["liked"] or model["disliked"])
+    has_training = bool(model["liked"] or model["disliked"] or cals)
 
     for r in rows:
         base = int(r.get("score_pct") or 0)
         r["base_score_pct"] = base
+        cal = cal_map.get(r["job_id"])
+        if cal:
+            r["calibrated"] = True
+            r["calibrated_ai_pct"] = int(cal["ai_score_pct"])
+            r["calibrated_reason"] = cal.get("reason") or ""
+            r["score_pct"] = int(cal["suggested_pct"])
+            r["pref_delta"] = int(cal["delta_pct"])
+            r["pref_reasons"] = [f"Calibrated ({cal['reason'][:45]})"] if cal.get("reason") else ["Direct score calibration"]
+            continue
+        r["calibrated"] = False
+        r["calibrated_ai_pct"] = base
+        r["calibrated_reason"] = ""
         if not has_training or r.get("status") == "auto_hidden":
             r["pref_delta"] = 0
             r["pref_reasons"] = []
@@ -824,7 +857,11 @@ def list_jobs(include_hidden: bool = True) -> Dict[str, Any]:
             except Exception:
                 r["fit_highlights"] = []
 
-        scored_rows, model = apply_preference_scoring(all_rows)
+        try:
+            cal_rows = [dict(c) for c in conn.execute("SELECT * FROM score_calibrations ORDER BY updated_at DESC LIMIT 50").fetchall()]
+        except Exception:
+            cal_rows = []
+        scored_rows, model = apply_preference_scoring(all_rows, calibrations=cal_rows)
         if not include_hidden:
             scored_rows = [r for r in scored_rows if r.get("status") != "hidden"]
         scored_rows.sort(key=lambda x: (x.get("score_pct", 0), x.get("published_at") or ""), reverse=True)
@@ -837,6 +874,9 @@ def list_jobs(include_hidden: bool = True) -> Dict[str, Any]:
         "preference_summary": {
             "liked_count": len(model["liked"]),
             "disliked_count": len(model["disliked"]),
+            "calibrations_count": len(cal_rows),
+            "avg_calibration_delta": round(sum(c["delta_pct"] for c in cal_rows) / len(cal_rows), 1) if cal_rows else 0.0,
+            "calibrations": cal_rows[:20],
             "positive_signals": model["positive_signals"],
             "negative_signals": model["negative_signals"],
         },
@@ -847,32 +887,117 @@ def list_jobs(include_hidden: bool = True) -> Dict[str, Any]:
 def get_preference_profile() -> Dict[str, Any]:
     with get_db() as conn:
         all_rows = [dict(r) for r in conn.execute("SELECT * FROM jobs WHERE status != 'auto_hidden'").fetchall()]
-    model = compute_preference_model(all_rows)
+        try:
+            sig_rows = [dict(r) for r in conn.execute("SELECT * FROM learned_search_signals ORDER BY created_at DESC LIMIT 20").fetchall()]
+        except Exception:
+            sig_rows = []
+        try:
+            cal_rows = [dict(c) for c in conn.execute("SELECT * FROM score_calibrations ORDER BY updated_at DESC LIMIT 30").fetchall()]
+        except Exception:
+            cal_rows = []
+    model = compute_preference_model(all_rows, calibrations=cal_rows)
     liked_examples = [
-        {"job_id": r["job_id"], "title": r["title"], "institution": r["institution"], "track": r["track"], "work_mode": r["work_mode"]}
+        {
+            "job_id": r["job_id"],
+            "title": r["title"],
+            "institution": r["institution"],
+            "track": r["track"],
+            "work_mode": r["work_mode"],
+        }
         for r in sorted(model["liked"], key=lambda x: x.get("feedback_at") or "", reverse=True)[:15]
     ]
     disliked_examples = [
-        {"job_id": r["job_id"], "title": r["title"], "institution": r["institution"], "track": r["track"], "reason": r.get("feedback_reason") or ""}
+        {
+            "job_id": r["job_id"],
+            "title": r["title"],
+            "institution": r["institution"],
+            "track": r["track"],
+            "reason": r.get("feedback_reason") or "",
+        }
         for r in sorted(model["disliked"], key=lambda x: x.get("feedback_at") or "", reverse=True)[:20]
     ]
 
     addon_lines: List[str] = []
     if liked_examples or disliked_examples:
-        addon_lines.append("\nLEARNED PREFERENCE TRAINING DATA (FROM CANDIDATE'S SHORTLISTS & REMOVALS):")
+        addon_lines.append("\nLEARNED PREFERENCE TRAINING DATA (FROM CANDIDATE SHORTLISTS & REMOVALS):")
         if liked_examples:
             addon_lines.append("FAVORITED / SHORTLISTED ROLES (Boost structurally similar roles by +5 to +10 pts):")
             for ex in liked_examples[:10]:
-                addon_lines.append(f"- LIKED: \"{ex['title']}\" at {ex['institution']} ({ex['track']}, {ex['work_mode']})")
+                addon_lines.append(f'- LIKED: "{ex["title"]}" at {ex["institution"]} ({ex["track"]}, {ex["work_mode"]})')
         if model["positive_signals"]:
             addon_lines.append("Learned Positive Signals: " + ", ".join(model["positive_signals"]))
         if disliked_examples:
             addon_lines.append("EXPLICITLY REMOVED / REJECTED ROLES (Penalize structurally similar roles by -10 to -22 pts):")
             for ex in disliked_examples[:12]:
                 rsn = f" — Reason: {ex['reason']}" if ex["reason"] else ""
-                addon_lines.append(f"- REMOVED: \"{ex['title']}\" at {ex['institution']} ({ex['track']}){rsn}")
+                addon_lines.append(f'- REMOVED: "{ex["title"]}" at {ex["institution"]} ({ex["track"]}){rsn}')
         if model["negative_signals"]:
             addon_lines.append("Learned Negative Signals to Penalize: " + ", ".join(model["negative_signals"]))
+
+    learned_ba: List[str] = []
+    learned_js: List[str] = []
+    learned_kw: List[str] = []
+    submitted_urls: List[Dict[str, Any]] = []
+    seen_ba, seen_js, seen_kw = set(), set(), set()
+
+    for sr in sig_rows:
+        submitted_urls.append({
+            "job_id": sr["job_id"],
+            "title": sr["title"],
+            "institution": sr["institution"],
+            "track": sr["track"],
+            "learning_summary": sr["learning_summary"],
+        })
+        for q in json.loads(sr.get("ba_queries_json") or "[]"):
+            ql = str(q).strip()
+            if ql and ql.lower() not in seen_ba:
+                seen_ba.add(ql.lower()); learned_ba.append(ql)
+        for q in json.loads(sr.get("js_queries_json") or "[]"):
+            ql = str(q).strip()
+            if ql and ql.lower() not in seen_js:
+                seen_js.add(ql.lower()); learned_js.append(ql)
+        for k in json.loads(sr.get("role_keywords_json") or "[]"):
+            kl = str(k).strip().lower()
+            if len(kl) >= 3 and kl not in seen_kw:
+                seen_kw.add(kl); learned_kw.append(kl)
+
+    _stop = {
+        "the", "and", "for", "with", "from", "into", "that", "this", "role", "position", "job",
+        "und", "der", "die", "das", "mit", "für", "von", "zur", "zum", "im", "in", "at", "of", "to",
+        "senior", "junior", "full", "time", "part", "remote", "hybrid", "onsite",
+    }
+    def _clean_search_title(raw_t: str) -> str:
+        t = re.sub(r"\([^)]*(?:m/f/d|m/w/d|w/m/d|f/m/d|d/m/w|gn|all genders|phd|dr\.)[^)]*\)", "", raw_t or "", flags=re.I)
+        t = re.sub(r"\s*[-–—|/,].*$", "", t).strip()
+        t = re.sub(r"\s+", " ", t).strip()
+        words = t.split()
+        return " ".join(words[:4]) if len(words) > 4 else t
+
+    for c in cal_rows:
+        if int(c.get("suggested_pct") or 0) >= 85 or int(c.get("delta_pct") or 0) >= 12:
+            q_title = _clean_search_title(c.get("title") or "")
+            if len(q_title) >= 5:
+                if q_title.lower() not in seen_ba:
+                    seen_ba.add(q_title.lower()); learned_ba.append(q_title)
+                js_q = q_title.lower()
+                if js_q not in seen_js:
+                    seen_js.add(js_q); learned_js.append(js_q)
+                for tok in re.findall(r"[a-zA-ZäöüÄÖÜß-]{4,}", q_title.lower()):
+                    if tok not in _stop and tok not in seen_kw:
+                        seen_kw.add(tok); learned_kw.append(tok)
+
+    if cal_rows:
+        addon_lines.append("\nSCORING OPTIMIZER CALIBRATIONS (DIRECT % CORRECTIONS — USE AS FEW-SHOT SCORING ANCHORS):")
+        for c in cal_rows[:12]:
+            direction = "CALIBRATE UP" if c["delta_pct"] > 0 else ("CALIBRATE DOWN" if c["delta_pct"] < 0 else "CONFIRMED")
+            sign = "+" if c["delta_pct"] > 0 else ""
+            rsn = f' — Reason: "{c["reason"]}"' if c.get("reason") else ""
+            addon_lines.append(f'- {direction}: "{c["title"]}" at {c["institution"]} ({c["track"]}, {c["work_mode"]}) — AI scored {c["ai_score_pct"]}%, Candidate set {c["suggested_pct"]}% ({sign}{c["delta_pct"]}%){rsn}')
+
+    if submitted_urls:
+        addon_lines.append("\nMANUALLY SUBMITTED TARGET URLS (HIGHEST-PRIORITY SELF-LEARNING — Boost similar roles/companies by +8 to +14 pts):")
+        for su in submitted_urls[:8]:
+            addon_lines.append(f'- TARGET: "{su["title"]}" at {su["institution"]} ({su["track"]}) — {su["learning_summary"]}')
 
     return {
         "liked_count": len(model["liked"]),
@@ -881,6 +1006,12 @@ def get_preference_profile() -> Dict[str, Any]:
         "negative_signals": model["negative_signals"],
         "liked_examples": liked_examples,
         "disliked_examples": disliked_examples,
+        "learned_ba_queries": learned_ba[:6],
+        "learned_js_queries": learned_js[:5],
+        "learned_role_keywords": learned_kw[:24],
+        "submitted_urls": submitted_urls[:10],
+        "calibrations_count": len(cal_rows),
+        "score_calibrations": cal_rows[:15],
         "llm_prompt_addon": "\n".join(addon_lines),
     }
 
@@ -1072,6 +1203,12 @@ def get_weekly_digest(
 
 
 app.mount("/static", StaticFiles(directory="/app/static"), name="static")
+
+
+@app.get("/favicon.svg")
+@app.get("/favicon.ico")
+def favicon() -> FileResponse:
+    return FileResponse(STATIC_DIR / "favicon.svg", media_type="image/svg+xml")
 
 
 @app.api_route("/", methods=["GET", "HEAD"])

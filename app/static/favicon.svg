@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#13112b"/><stop offset="100%" stop-color="#070a14"/></linearGradient>
+    <linearGradient id="dna" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#00f0ff"/><stop offset="100%" stop-color="#c084fc"/></linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)" stroke="#c084fc" stroke-opacity="0.5" stroke-width="2"/>
+  <path d="M20 12 C20 26 44 26 44 32 C44 38 20 38 20 52" fill="none" stroke="#00f0ff" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M44 12 C44 26 20 26 20 32 C20 38 44 38 44 52" fill="none" stroke="#c084fc" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="23" y1="18" x2="41" y2="18" stroke="#00ff9d" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="25" y1="25" x2="39" y2="25" stroke="#00ff9d" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="25" y1="39" x2="39" y2="39" stroke="#00ff9d" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="23" y1="46" x2="41" y2="46" stroke="#00ff9d" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

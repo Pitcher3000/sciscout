@@ -1,31 +1,31 @@
 {
   "board_title": "SciScout",
-  "board_subtitle": "AI-curated weekly roles with direct employer links, deadline tracking & adaptive preference learning",
+  "board_subtitle": "Self-hosted AI job radar, active-learning scoring optimizer, provenance-checked CV tailoring & application tracker",
   "candidate_name": "Alex Morgan",
   "recipient_email": "you@example.com",
-  "strict_germany_only": true,
+  "strict_germany_only": false,
   "relocation_ok": true,
   "min_visible_score": 42,
   "digest_min_score": 65,
   "openrouter_model": "google/gemini-3.8-flash",
-  "cv_summary": "MSc / PhD-level specialist with 6+ years of experience in data science, bioinformatics / R&D analytics, Python pipelines, and cross-functional project coordination. Strong analytical, stakeholder management, and technical communication skills.",
-  "languages": "English (C1 — fluent working proficiency), German (A2 — basic working knowledge)",
-  "target_domains": "Biotech, Medtech, Life Sciences, Healthcare Tech, Data Science & Applied AI",
-  "target_roles": "Data Scientist, Bioinformatician, Computational Scientist, R&D Project Manager, Clinical Data Specialist, AI Evaluation Specialist",
+  "cv_summary": "Data & R&D specialist with 6+ years of experience in Python/SQL pipelines, statistical modeling, cross-functional project coordination, and stakeholder delivery. Strong analytical, communication, and leadership track record.",
+  "languages": "English (C1 — fluent working proficiency), German (B1 — intermediate)",
+  "target_domains": "Tech, Biotech, Medtech, Healthcare Tech, SaaS, Applied AI & R&D",
+  "target_roles": "Data Scientist, Analytics Engineer, Computational Scientist, Technical Project Manager, Clinical Data Specialist, AI Evaluation Specialist",
   "tracks": [
+    "Engineering & Data",
     "R&D & Computational",
-    "Project & Clinical Management",
-    "Data & AI"
+    "Product & Project Management"
   ],
   "search_queries": [
-    "Data Scientist Biotech",
-    "Bioinformatics",
+    "Data Scientist",
+    "Analytics Engineer",
     "Computational Biology",
-    "Medtech Data",
+    "Technical Project Manager",
+    "Machine Learning Engineer",
     "Clinical Data Manager",
     "R&D Project Manager",
-    "Machine Learning Healthcare",
-    "Biostatistics"
+    "Bioinformatics"
   ],
-  "domain_keywords_regex": "bioinformatic|biotech|medtech|genomic|multiomic|ngs|computational|molecular|pharma|clinical|life science|biostat|diagnostics|medical device|health data|biomedical|data scien|machine learning|project manager"
+  "domain_keywords_regex": "data scien|machine learning|analytics|bioinformatic|biotech|medtech|computational|pharma|clinical|project manager|product manager|python|research|software|ai|ml"
 }

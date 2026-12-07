@@ -11,8 +11,13 @@ services:
       - TZ=${TZ:-Europe/Berlin}
       - DB_PATH=/app/data/jobs.db
       - PROFILE_PATH=/app/data/profile.json
+      - MASTER_CV_PATH=/app/data/master_cv.json
+      - N8N_BASE_URL=${N8N_BASE_URL:-http://n8n:5678}
       - N8N_SCAN_WEBHOOK_URL=${N8N_SCAN_WEBHOOK_URL:-http://n8n:5678/webhook/sciscout-scan}
       - PUBLIC_BOARD_URL=${PUBLIC_BOARD_URL:-http://localhost:8080}
+      - REACTIVE_RESUME_DB_URL=${REACTIVE_RESUME_DB_URL:-}
+      - REACTIVE_RESUME_PUBLIC_URL=${REACTIVE_RESUME_PUBLIC_URL:-}
+      - REACTIVE_RESUME_USERNAME=${REACTIVE_RESUME_USERNAME:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -26,7 +31,6 @@ services:
       - sciscout_net
 
   # Optional bundled n8n instance — start with: docker compose --profile with-n8n up -d --build
-  # Skip this profile if you already run n8n on your server.
   n8n:
     image: docker.n8n.io/n8nio/n8n:latest
     container_name: sciscout-n8n
